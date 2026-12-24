@@ -57,7 +57,7 @@ certainty, so no text it writes reaches the site.
   generated or mirrored content, streak filling, scripted repeats) and gives each a certainty
   from 0 to 100. Only patterns at `JUDGE_THRESHOLD` (80) or above are taken out.
 - Think a figure is wrong?
-  [Ask for a re-check](https://github.com/SpaceCorps/commit-rankings/issues/new?template=recheck.yml).
+  [Ask for a re-check](https://github.com/SpaceCorps/mostactivedevs/issues/new?template=recheck.yml).
   It applies to the account that opens the issue, at most once every 30 days.
 - `real commits = all commits × (1 − automated share)`, with each repository's sample
   weighted by the commits made there. Code written with an AI assistant counts as real.
