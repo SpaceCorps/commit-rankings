@@ -9,7 +9,7 @@ if (input) {
     const wanted = plain(input.value.trim());
     let shown = 0;
     for (const item of items) {
-      item.hidden = !plain(item.firstElementChild.textContent).includes(wanted);
+      item.hidden = !plain(item.querySelector("a").textContent).includes(wanted);
       if (!item.hidden) shown++;
     }
     document.getElementById("none").hidden = shown > 0;

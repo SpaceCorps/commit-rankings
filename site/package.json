@@ -2,17 +2,26 @@
   "name": "mostactivedevs",
   "version": "0.1.0",
   "private": true,
-  "description": "mostactivedevs.com: the static site, built with Vite+",
+  "description": "mostactivedevs.com: the static site, built with Vite+ and the SpaceCorps design system",
   "type": "module",
   "scripts": {
-    "dev": "vp build && node scripts/gen.mjs && vp preview --outDir dist",
+    "dev": "pnpm run bundle && node scripts/gen.mjs && vp preview --outDir dist",
     "gen": "node scripts/gen.mjs",
-    "build": "vp build && node scripts/gen.mjs",
+    "bundle": "vp build --ssr && vp build",
+    "build": "pnpm run bundle && node scripts/gen.mjs",
     "test": "node scripts/check.mjs",
     "check": "vp check"
   },
   "devDependencies": {
-    "vite-plus": "^1.7.0"
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@spacecorps/components": "file:../.design-system",
+    "@tailwindcss/vite": "^4.3.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   },
-  "packageManager": "pnpm@10.33.2"
+  "packageManager": "pnpm@11.25.0"
 }

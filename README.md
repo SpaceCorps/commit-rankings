@@ -75,10 +75,15 @@ export LITELLM_BASE_URL=... LITELLM_API_KEY=...   # optional
 cargo run -- collect sweden      # collect one location
 cargo run -- judge <login>       # judge one developer
 cargo run -- export              # JSON and badges into ./export
+
+# The website is made of components from https://storybook.spacecorps.tech, built from source once
+git clone https://github.com/SpaceCorps/storybook .design-system
+git -C .design-system checkout "$(cat design-system.ref)"
+(cd .design-system && pnpm install && pnpm exec vp pack)
 cd site && pnpm install && pnpm run build         # the website, into site/dist
 ```
 
-Tests: `cargo test --workspace`, and `cd site && pnpm exec vp build && pnpm test`.
+Tests: `cargo test --workspace`, and `cd site && pnpm run bundle && pnpm test`.
 
 ## Self-hosting
 
@@ -118,7 +123,8 @@ Each crate in `src/` has one job.
 | `src/badge` | SVG rank badges |
 | `src/export` | Writes the static JSON and badges |
 | `src/cli` | The `rankings` command |
-| `site/` | Generates the website from the export, built with Vite+ |
+| `site/` | Generates the website from the export, with the SpaceCorps design system and Vite+ |
+| `design-system.ref` | The commit of the design system the website is built with |
 
 ## License and credits
 
