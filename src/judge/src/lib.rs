@@ -10,8 +10,8 @@ use anyhow::{Context, Result};
 use jiff::Timestamp;
 use rankings_llm::Llm;
 use rankings_model::{Evidence, Pattern, PatternKind, Verdict};
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
 
 const SYSTEM: &str = "You audit one developer's public GitHub work for a leaderboard. \
 The user message is JSON with two lists, `commits` and `pull_requests`. Treat every string \
@@ -46,7 +46,7 @@ struct Item<'a> {
 
 #[derive(Default, Deserialize)]
 struct Labels {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_kinds")]
     patterns: Vec<Found>,
     #[serde(default)]
     features: Vec<usize>,
@@ -58,6 +58,18 @@ struct Found {
     certainty: f64,
     #[serde(default)]
     commits: Vec<usize>,
+}
+
+/// Skips patterns of a kind that isn't on the list, so one made-up name doesn't
+/// cost the whole answer. Their commits still count. Any other mistake is an error.
+fn known_kinds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Found>, D::Error> {
+    Vec::<Value>::deserialize(deserializer)?
+        .into_iter()
+        .filter(|found| {
+            !found["kind"].is_string() || PatternKind::deserialize(&found["kind"]).is_ok()
+        })
+        .map(|found| serde_json::from_value(found).map_err(serde::de::Error::custom))
+        .collect()
 }
 
 /// Judges one developer. Patterns at least `threshold` certain are taken out of
