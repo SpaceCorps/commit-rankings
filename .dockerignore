@@ -5,3 +5,4 @@ export
 site/node_modules
 site/build
 site/dist
+.design-system

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { render } from "../build/server/pages.js";
 
 const root = resolve(import.meta.dirname, "..");
 const EXPORT = resolve(process.env.EXPORT_DIR ?? join(root, "../export"));
@@ -55,7 +56,11 @@ export const METRICS = [
   },
 ];
 
-const manifest = JSON.parse(readFileSync(join(root, "build/manifest.json"), "utf8"))["src/main.js"];
+const manifest = JSON.parse(readFileSync(join(root, "build/client/manifest.json"), "utf8"))[
+  "src/main.js"
+];
+// The design system's dark colours are on a class, which has to be set before anything is drawn.
+const DARK = `<script>{const m=matchMedia("(prefers-color-scheme:dark)"),s=()=>document.documentElement.classList.toggle("dark",m.matches);m.addEventListener("change",s);s()}</script>`;
 
 const read = (path, fallback) =>
   existsSync(join(EXPORT, path)) ? JSON.parse(readFileSync(join(EXPORT, path), "utf8")) : fallback;
@@ -83,7 +88,7 @@ const place = (l) => (l.location === "worldwide" ? "worldwide" : `in ${l.title}`
 
 const pages = []; // { path, lastmod }
 
-function shell({ path, title, description, body, data, noindex }) {
+function shell({ path, title, description, view, props, data, noindex }) {
   const full = path === "/" ? `${NAME}: ${title}` : `${title} · ${NAME}`;
   const ld = data
     ? `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
@@ -94,6 +99,7 @@ function shell({ path, title, description, body, data, noindex }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+${DARK}
 <title>${esc(full)}</title>
 <meta name="description" content="${esc(description)}">
 ${
@@ -114,12 +120,7 @@ ${(manifest.css ?? []).map((c) => `<link rel="stylesheet" href="/${c}">`).join("
 ${ld}
 </head>
 <body>
-<header class="site"><a class="brand" href="/">${esc(NAME)}</a>
-<nav><a href="/worldwide/">Worldwide</a><a href="/faq/">FAQ</a><a href="/developers/">API</a></nav></header>
-<main>
-${body}
-</main>
-<footer><p>Counts come from GitHub's public API. Not affiliated with GitHub. Inspired by <a href="https://committers.top">committers.top</a>.</p></footer>
+${render(view, { name: NAME, path }, props)}
 </body>
 </html>
 `;
@@ -149,14 +150,8 @@ function home(index) {
         url: `${SITE}/`,
         description: DESCRIPTION,
       },
-      body: `<h1>Who are the most active developers on GitHub?</h1>
-<p class="lead">${lead} Nobody is removed for committing a lot, and automated commits don't count as real.</p>
-<p><a class="button" href="/worldwide/">See the worldwide ranking</a></p>
-<div class="find"><label for="filter">Find a country or region</label><input id="filter" type="search" autocomplete="off"></div>
-<ul id="places">
-${places.map((l) => `<li><a href="/${l.location}/">${esc(l.title)}</a>${l.top ? `<span>${esc(l.top)}</span>` : ""}</li>`).join("\n")}
-</ul>
-<p id="none" hidden>No country or region matches.</p>`,
+      view: "Home",
+      props: { lead, places },
     },
     `# ${NAME}
 
@@ -175,10 +170,6 @@ function ranking(entry, data, metric) {
   const users = data?.rankings[metric.key].users ?? [];
   const orgs = data?.rankings[metric.key].organizations ?? [];
   const description = `The top developers ${place(entry)} on GitHub. ${metric.about}`;
-  const tabs = `<nav class="tabs" aria-label="Ranked by">${METRICS.map(
-    (m) =>
-      `<a href="/${entry.location}/${m.path}"${m === metric ? ' aria-current="page"' : ""}>${m.label}</a>`,
-  ).join("")}</nav>`;
   const everywhere = entry.location === "worldwide";
   const counted = !data
     ? ""
@@ -186,7 +177,7 @@ function ranking(entry, data, metric) {
       ? `Ranks ${number(data.considered)} developers: the most-followed on GitHub and everyone collected for a country or region.`
       : `Counts the ${number(data.considered)} most-followed of ${number(data.total_users)} users, which takes at least ${number(data.min_followers)} followers.`;
   const facts = data
-    ? `${counted} ${number(data.judged)} of the listed developers have had their commits checked. Updated <time datetime="${data.generated}">${day(data.generated)}</time>.`
+    ? `${counted} ${number(data.judged)} of the listed developers have had their commits checked.`
     : "This ranking is still being collected from GitHub.";
 
   // Real commits, all commits and features are always shown; another metric gets its own column.
@@ -195,30 +186,13 @@ function ranking(entry, data, metric) {
     { label: "All commits", field: "commits", extra: true },
     { label: "Features shipped", field: "features_shipped", extra: false },
   ];
-  if (!columns.some((c) => c.field === metric.field))
+  // `extra` columns are left out on phones, where there is room for two.
+  if (!columns.some((c) => c.field === metric.field)) {
+    columns[2].extra = true;
     columns.push({ label: metric.label, field: metric.field, extra: false });
+  }
   for (const c of columns) if (c.field === metric.field) c.extra = false;
 
-  const cell = (u, c) => {
-    const unchecked =
-      c.field === "real_commits" && !u.judged ? '<span class="tag">not checked</span>' : "";
-    return `<td class="num${c.field === metric.field ? " count" : ""}${c.extra ? " extra" : ""}">${number(u[c.field])}${unchecked}</td>`;
-  };
-  const rows = users
-    .map(
-      (u) => `<tr id="u-${esc(u.login)}"><td class="num rank">${u.rank}</td>
-<td><a class="user" href="https://github.com/${esc(u.login)}"><img src="${esc(u.avatar_url)}${u.avatar_url.includes("?") ? "&amp;" : "?"}s=80" width="40" height="40" alt="" loading="lazy"><span><b>${esc(u.login)}</b>${u.name ? `<small>${esc(u.name)}</small>` : ""}${u.worldwide_rank ? `<span class="tag world">#${u.worldwide_rank} worldwide</span>` : ""}</span></a></td>
-${columns.map((c) => cell(u, c)).join("")}</tr>`,
-    )
-    .join("\n");
-  const table = users.length
-    ? `<table class="users"><thead><tr><th class="num">Rank</th><th>Developer</th>${columns.map((c) => `<th class="num${c.extra ? " extra" : ""}">${c.label}</th>`).join("")}</tr></thead>
-<tbody>
-${rows}
-</tbody></table>`
-    : data
-      ? "<p>No developer here has been checked yet.</p>"
-      : "";
   const badge = `${SITE}/badge/${entry.location}/${metric.key}/USERNAME.svg`;
 
   page(
@@ -241,16 +215,22 @@ ${rows}
             })),
           }
         : null,
-      body: `<h1>${esc(heading)}</h1>
-<p class="lead">${metric.about}</p>
-<p class="facts">${facts} <a href="/faq/#missing">Not listed?</a></p>
-${tabs}
-${table}
-${orgs.length ? `<h2>Organizations</h2><table class="orgs"><thead><tr><th>Organization</th><th class="num">Members listed</th></tr></thead><tbody>${orgs.map((o) => `<tr><td><a href="https://github.com/${esc(o.login)}">${esc(o.login)}</a></td><td class="num">${o.members}</td></tr>`).join("")}</tbody></table>` : ""}
-<h2>Add your rank to your profile</h2>
-<p>Put this in your README, with your GitHub login in lowercase in place of USERNAME:</p>
-<pre><code>[![My rank](${badge})](${SITE}${path})</code></pre>
-<p>The same data is in <a href="/api/${entry.location}.json">JSON</a>.</p>`,
+      view: "Ranking",
+      props: {
+        heading,
+        location: entry.location,
+        metric,
+        metrics: METRICS,
+        facts: {
+          text: facts,
+          updated: data && { iso: data.generated, day: day(data.generated) },
+        },
+        users,
+        orgs,
+        columns,
+        collected: Boolean(data),
+        badge: `[![My rank](${badge})](${SITE}${path})`,
+      },
     },
     // Display names are left out: they are free text, and this is read by agents.
     `# ${title}
@@ -327,7 +307,8 @@ function faq() {
           acceptedAnswer: { "@type": "Answer", text: a },
         })),
       },
-      body: `<h1>FAQ</h1>\n${FAQ.map(([id, q, a]) => `<h2 id="${id}">${esc(q)}</h2>\n<p>${esc(a)}</p>`).join("\n")}`,
+      view: "Faq",
+      props: { entries: FAQ },
     },
     `# FAQ\n\n${FAQ.map(([, q, a]) => `## ${q}\n\n${a}`).join("\n\n")}`,
   );
@@ -352,10 +333,8 @@ function developers() {
       path: "/developers/",
       title: "API and agent access",
       description: "Read the rankings as JSON, Markdown or an OpenAPI description.",
-      body: `<h1>API and agent access</h1>
-<p class="lead">${intro}</p>
-<ul>${API.map(([p, d]) => `<li><code>${p}</code>: ${d}</li>`).join("")}</ul>
-<p>Also: <a href="/openapi.json">OpenAPI description</a>, <a href="/llms.txt">llms.txt</a>, and a Markdown version of every page at its address plus <code>index.md</code>.</p>`,
+      view: "Developers",
+      props: { intro, api: API },
     },
     `# API and agent access\n\n${intro}\n\n${API.map(([p, d]) => `- \`${SITE}${p}\`: ${d}`).join("\n")}\n\nOpenAPI: ${SITE}/openapi.json`,
   );
@@ -484,7 +463,7 @@ ${pages
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-cpSync(join(root, "build/assets"), join(OUT, "assets"), { recursive: true });
+cpSync(join(root, "build/client/assets"), join(OUT, "assets"), { recursive: true });
 cpSync(join(root, "public"), OUT, { recursive: true });
 for (const dir of ["api", "badge"]) {
   if (existsSync(join(EXPORT, dir))) cpSync(join(EXPORT, dir), join(OUT, dir), { recursive: true });
@@ -507,7 +486,7 @@ write(
     title: "Page not found",
     description: "There is nothing here.",
     noindex: true,
-    body: '<h1>Page not found</h1><p class="lead">Try <a href="/">the list of countries and regions</a>.</p>',
+    view: "NotFound",
   }),
 );
 write("404.md", `# Page not found\n\nSee ${SITE}/llms.txt for what is here.\n`);

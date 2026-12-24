@@ -60,6 +60,7 @@ assert.ok(
   text("sweden/index.md").includes("| 1 | [Ada](https://github.com/Ada) | 10 | 2,000 | 7 | 12 |"),
 );
 assert.ok(page.includes("#12 worldwide"));
+assert.ok(page.includes('data-slot="card"'), "pages are made of the design system's components");
 assert.ok(!text("sweden/index.md").includes("alert"));
 assert.ok(text("sweden/all/index.html").includes("All contributions</th>"));
 assert.ok(text("worldwide/index.html").includes("noindex"));
