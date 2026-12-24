@@ -135,6 +135,14 @@ Each crate in `src/` has one job. `tests/` has crates that only hold tests.
 | `site/` | Generates the website from the export, with the SpaceCorps design system and Vite+ |
 | `design-system.ref` | The commit of the design system the website is built with |
 
+## Related projects
+
+- [SpaceCorps Storybook](https://github.com/SpaceCorps/storybook): the design system this website uses
+- [open-agents](https://github.com/SpaceCorps/open-agents): one interface over seven coding-agent CLIs, with memory between runs
+- [rux](https://github.com/SpaceCorps/rux): one tool for Rust toolchains, builds and disk use
+
+Built by [SpaceCorps](https://spacecorps.tech). More projects: [github.com/SpaceCorps](https://github.com/SpaceCorps).
+
 ## License and credits
 
 [MIT](LICENSE). The list of locations (`src/locations/locations.toml`) and one opt-out hash
