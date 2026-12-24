@@ -101,7 +101,7 @@ struct Model {
     #[arg(
         long,
         env = "RECHECK_REPO",
-        default_value = "SpaceCorps/commit-rankings"
+        default_value = "SpaceCorps/mostactivedevs"
     )]
     recheck_repo: String,
 }

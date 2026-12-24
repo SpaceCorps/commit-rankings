@@ -58,7 +58,7 @@ export const METRICS = [
 
 const RECHECK =
   process.env.RECHECK_URL ??
-  "https://github.com/SpaceCorps/commit-rankings/issues/new?template=recheck.yml";
+  "https://github.com/SpaceCorps/mostactivedevs/issues/new?template=recheck.yml";
 
 const PATTERNS = {
   scheduled_job: "scheduled jobs",
