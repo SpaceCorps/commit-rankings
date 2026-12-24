@@ -1,6 +1,6 @@
 //! The collected data on disk: a JSON file per location and per verdict.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -63,9 +63,50 @@ impl Store {
     }
 
     /// A location's users, ranked with what is known about them now.
+    /// The worldwide board ranks everyone collected anywhere.
     pub fn board(&self, slug: &str) -> Option<Board> {
-        let snapshot = self.snapshot(slug)?;
-        Some(Board::new((*snapshot).clone(), |login| self.verdict(login)))
+        let snapshot = if slug == locations::WORLDWIDE {
+            self.everyone()?
+        } else {
+            (*self.snapshot(slug)?).clone()
+        };
+        Some(Board::new(snapshot, |login| self.verdict(login)))
+    }
+
+    /// The worldwide search only reaches the most-followed users on GitHub, so
+    /// developers who lead a country are added from the other snapshots. Each
+    /// is taken from the newest snapshot that has them.
+    fn everyone(&self) -> Option<Snapshot> {
+        let snapshots = self.snapshots.read().unwrap();
+        let mut newest: Vec<(&str, &Arc<Snapshot>)> =
+            snapshots.iter().map(|(slug, s)| (*slug, s)).collect();
+        newest.sort_by(|a, b| b.1.generated.cmp(&a.1.generated).then(a.0.cmp(b.0)));
+        let worldwide = snapshots.get(locations::WORLDWIDE);
+        let base = worldwide.or_else(|| newest.first().map(|(_, s)| *s))?;
+
+        let mut seen = HashSet::new();
+        let users: Vec<_> = newest
+            .iter()
+            .flat_map(|(_, s)| &s.users)
+            .filter(|u| seen.insert(u.login.to_lowercase()))
+            .cloned()
+            .collect();
+        let unavailable = worldwide
+            .map(|w| w.unavailable.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|login| !seen.contains(&login.to_lowercase()))
+            .collect();
+        Some(Snapshot {
+            generated: newest[0].1.generated,
+            query: base.query.clone(),
+            consider: base.consider,
+            // Unknown until the worldwide search has run.
+            total_users: worldwide.map_or(0, |w| w.total_users),
+            min_followers: 0,
+            users,
+            unavailable,
+        })
     }
 
     pub fn put(&self, slug: &'static str, snapshot: Snapshot) -> Result<()> {
@@ -103,4 +144,60 @@ fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     fs::write(&partial, serde_json::to_vec(value)?)
         .and_then(|()| fs::rename(&partial, path))
         .with_context(|| format!("saving {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::Timestamp;
+    use rankings_model::User;
+    use rankings_ranking::Metric;
+
+    use super::*;
+
+    fn snapshot(hour: i64, users: &[(&str, u64)]) -> Snapshot {
+        Snapshot {
+            generated: Timestamp::from_second(hour * 3600).unwrap(),
+            query: String::new(),
+            consider: 10,
+            total_users: 500,
+            min_followers: 7,
+            users: users
+                .iter()
+                .map(|(login, commits)| User {
+                    login: login.to_string(),
+                    name: None,
+                    avatar_url: String::new(),
+                    followers: 0,
+                    organizations: vec![],
+                    commits: *commits,
+                    all_contributions: *commits,
+                    private_contributions: 0,
+                })
+                .collect(),
+            unavailable: vec![],
+        }
+    }
+
+    #[test]
+    fn worldwide_includes_every_country_once() {
+        let dir = std::env::temp_dir().join(format!("store-test-{}", std::process::id()));
+        let store = Store::open(dir.clone()).unwrap();
+        assert!(store.board("worldwide").is_none());
+        store
+            .put("sweden", snapshot(1, &[("local", 900), ("Famous", 10)]))
+            .unwrap();
+        store
+            .put("worldwide", snapshot(2, &[("famous", 50), ("nowhere", 70)]))
+            .unwrap();
+        let board = store.board("worldwide").unwrap();
+        let ranked: Vec<_> = board
+            .ranked(Metric::Commits)
+            .map(|r| (r.user.login.as_str(), r.user.commits))
+            .collect();
+        // The newer count wins for someone in both.
+        assert_eq!(ranked, [("local", 900), ("nowhere", 70), ("famous", 50)]);
+        assert_eq!(board.snapshot.total_users, 500);
+        assert_eq!(store.board("sweden").unwrap().snapshot.users.len(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

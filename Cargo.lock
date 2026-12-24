@@ -1227,6 +1227,7 @@ name = "rankings-store"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "jiff",
  "rankings-locations",
  "rankings-model",
  "rankings-ranking",

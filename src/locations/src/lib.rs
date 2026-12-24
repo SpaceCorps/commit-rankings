@@ -24,6 +24,9 @@ static LOCATIONS: LazyLock<Vec<Location>> = LazyLock::new(|| {
     file.location
 });
 
+/// The place without search terms: everyone.
+pub const WORLDWIDE: &str = "worldwide";
+
 pub fn all() -> &'static [Location] {
     &LOCATIONS
 }

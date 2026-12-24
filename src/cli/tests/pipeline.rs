@@ -204,6 +204,10 @@ async fn collects_judges_and_exports() {
     assert_eq!(sweden["judged"], 3);
     let badge = std::fs::read_to_string(out.join("badge/sweden/commits/huge.svg")).unwrap();
     assert!(badge.contains("#1 Sweden"));
+    assert_eq!(real[0]["worldwide_rank"], 1);
+    // With only Sweden collected, worldwide is built from it.
+    let worldwide = read("api/worldwide.json");
+    assert_eq!(worldwide["considered"], 3);
     let index = read("api/locations.json");
     assert!(index.as_array().unwrap().len() > 100);
 

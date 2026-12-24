@@ -179,8 +179,14 @@ function ranking(entry, data, metric) {
     (m) =>
       `<a href="/${entry.location}/${m.path}"${m === metric ? ' aria-current="page"' : ""}>${m.label}</a>`,
   ).join("")}</nav>`;
+  const everywhere = entry.location === "worldwide";
+  const counted = !data
+    ? ""
+    : everywhere
+      ? `Ranks ${number(data.considered)} developers: the most-followed on GitHub and everyone collected for a country or region.`
+      : `Counts the ${number(data.considered)} most-followed of ${number(data.total_users)} users, which takes at least ${number(data.min_followers)} followers.`;
   const facts = data
-    ? `Counts the ${number(data.considered)} most-followed of ${number(data.total_users)} users, which takes at least ${number(data.min_followers)} followers. ${number(data.judged)} of the listed developers have had their commits checked. Updated <time datetime="${data.generated}">${day(data.generated)}</time>.`
+    ? `${counted} ${number(data.judged)} of the listed developers have had their commits checked. Updated <time datetime="${data.generated}">${day(data.generated)}</time>.`
     : "This ranking is still being collected from GitHub.";
 
   // Real commits, all commits and features are always shown; another metric gets its own column.
@@ -201,7 +207,7 @@ function ranking(entry, data, metric) {
   const rows = users
     .map(
       (u) => `<tr id="u-${esc(u.login)}"><td class="num rank">${u.rank}</td>
-<td><a class="user" href="https://github.com/${esc(u.login)}"><img src="${esc(u.avatar_url)}${u.avatar_url.includes("?") ? "&amp;" : "?"}s=80" width="40" height="40" alt="" loading="lazy"><span><b>${esc(u.login)}</b>${u.name ? `<small>${esc(u.name)}</small>` : ""}</span></a></td>
+<td><a class="user" href="https://github.com/${esc(u.login)}"><img src="${esc(u.avatar_url)}${u.avatar_url.includes("?") ? "&amp;" : "?"}s=80" width="40" height="40" alt="" loading="lazy"><span><b>${esc(u.login)}</b>${u.name ? `<small>${esc(u.name)}</small>` : ""}${u.worldwide_rank ? `<span class="tag world">#${u.worldwide_rank} worldwide</span>` : ""}</span></a></td>
 ${columns.map((c) => cell(u, c)).join("")}</tr>`,
     )
     .join("\n");
@@ -251,9 +257,9 @@ ${orgs.length ? `<h2>Organizations</h2><table class="orgs"><thead><tr><th>Organi
 
 ${metric.about} ${data ? `Updated ${day(data.generated)}. JSON: ${SITE}/api/${entry.location}.json` : "Not collected yet."}
 
-| Rank | Developer | ${columns.map((c) => c.label).join(" | ")} |
-|---:|---|${columns.map(() => "---:|").join("")}
-${users.map((u) => `| ${u.rank} | [${u.login}](https://github.com/${u.login}) | ${columns.map((c) => number(u[c.field])).join(" | ")} |`).join("\n")}
+| Rank | Developer | ${columns.map((c) => c.label).join(" | ")} |${everywhere ? "" : " Worldwide rank |"}
+|---:|---|${columns.map(() => "---:|").join("")}${everywhere ? "" : "---:|"}
+${users.map((u) => `| ${u.rank} | [${u.login}](https://github.com/${u.login}) | ${columns.map((c) => number(u[c.field])).join(" | ")} |${everywhere ? "" : ` ${u.worldwide_rank ?? "–"} |`}`).join("\n")}
 `,
   );
 }
@@ -278,6 +284,11 @@ const FAQ = [
     "unchecked",
     'What does "not checked" mean?',
     "The developer's commits haven't been judged yet, so all of them count for now. The busiest developers are judged first, and everyone is judged again about once a month.",
+  ],
+  [
+    "worldwide",
+    "Who is in the worldwide ranking?",
+    "The most-followed users on GitHub, with or without a location, and everyone collected for any country or region. A country page marks developers who are also in the worldwide top 256.",
   ],
   [
     "missing",
@@ -382,7 +393,8 @@ description: Look up the most active GitHub developers by country, their real co
 
 1. Get the slug of the place from ${SITE}/api/locations.json (\`worldwide\` is everyone).
 2. Fetch ${SITE}/api/<slug>.json. \`rankings.real.users\` is ordered by real commits, \`rankings.features.users\`
-   by features shipped and \`rankings.commits.users\` by GitHub's full commit count.
+   by features shipped and \`rankings.commits.users\` by GitHub's full commit count. On a country,
+   \`worldwide_rank\` is set for developers who are also in the worldwide top 256.
 3. Say that real commits and features shipped are estimates, and give the \`generated\` date.
 
 Only the most-followed users of a place are considered, and the top 256 are listed.
