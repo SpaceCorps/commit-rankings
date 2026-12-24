@@ -1,5 +1,5 @@
-//! Talks to the SpaceCorps LiteLLM proxy, or anything else that speaks the
-//! OpenAI chat completions API.
+//! Talks to a LiteLLM proxy, or anything else that speaks the OpenAI chat
+//! completions API.
 
 use std::time::Duration;
 

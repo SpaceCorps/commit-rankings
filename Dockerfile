@@ -2,7 +2,7 @@
 FROM rust:1.97-slim-trixie AS rust
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
-COPY crates crates
+COPY src src
 RUN cargo build --release --locked -p rankings
 
 FROM node:24-trixie-slim AS site

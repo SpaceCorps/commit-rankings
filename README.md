@@ -1,52 +1,88 @@
-# mostactivedevs.com
+# Most Active Devs: top GitHub developers ranked by country
 
-Ranks GitHub developers in each country or region by **real commits** and **features shipped**
-over the last year. A Rust take on [committers.top](https://committers.top), with two
-differences:
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](Cargo.toml)
+[![Built with Vite+](https://img.shields.io/badge/site-Vite%2B-646cff.svg)](site)
 
-- **Nobody is removed.** committers.top leaves people above yearly limits off its main tabs.
-  Here every developer stays, and the All commits tab shows GitHub's full count.
-- **Automated commits don't count as real.** A cheap model, called through the SpaceCorps
-  LiteLLM proxy, samples each listed developer's commits and labels the automated ones.
+**[mostactivedevs.com](https://mostactivedevs.com)** is an open source GitHub leaderboard. It
+ranks the most active GitHub users in each country and region by **real commits** and
+**features shipped** over the last year, with no commit cap.
 
-## Layout
+![Ranking page showing real commits, all commits and features shipped for developers in Sweden](docs/screenshot.png)
 
-A Cargo workspace in which each crate has one job, and a Vite+ static site.
+<sub>Screenshot with made-up sample data.</sub>
 
-| Path | Job |
+## Why another GitHub ranking?
+
+It's a Rust alternative to [committers.top](https://committers.top), with two differences:
+
+- **Nobody is removed for committing a lot.** committers.top leaves people above yearly limits
+  off its main tabs. Here every developer stays, and the All commits tab shows GitHub's full
+  count.
+- **Automated commits don't count as real.** A small language model samples each listed
+  developer's commits and labels the ones made by scheduled jobs, bots and data dumps.
+
+## What you get
+
+- Top GitHub developers for more than 150 countries and regions, and worldwide
+- Rankings by real commits, features shipped, all commits, public and all contributions
+- Most represented organizations per country
+- SVG rank badges for your GitHub profile README
+- A fast static website with a Markdown version of every page
+- Access for AI agents: JSON API, OpenAPI description, `llms.txt` and an agent skill
+
+## API
+
+The data is static JSON, with no key needed.
+
+| Address | What |
 |---|---|
-| `crates/model` | Types for the collected data |
-| `crates/locations` | The ranked places and their GitHub searches |
-| `crates/graphql` | GitHub GraphQL requests, retries and rate limits |
-| `crates/collector` | Collects a location's developers and their counts |
-| `crates/evidence` | Samples a developer's public commits and pull requests |
-| `crates/llm` | Chat completions through the proxy |
-| `crates/judge` | Labels the sample and works out the verdict |
-| `crates/ranking` | Orders developers by each metric |
-| `crates/store` | Saves snapshots and verdicts |
-| `crates/refresh` | Decides what to collect and judge next |
-| `crates/badge` | SVG rank badges |
-| `crates/export` | Writes the static JSON and badges |
-| `crates/cli` | The `rankings` command |
-| `site/` | Generates the pages from the export, built with Vite+ |
+| `/api/locations.json` | Every country and region, with its slug |
+| `/api/{location}.json` | One place's rankings, for example `/api/sweden.json` |
+| `/badge/{location}/{metric}/{login}.svg` | Badge of a listed developer. Metric is `real`, `features`, `commits`, `public` or `all`; login in lowercase |
 
-## Run it
+```markdown
+[![My rank](https://mostactivedevs.com/badge/sweden/real/USERNAME.svg)](https://mostactivedevs.com/sweden/)
+```
+
+## How real commits and features shipped are worked out
+
+For the 8 repositories a developer committed to most, up to 20 commit messages are read from
+each quarter of the year, plus up to 100 merged pull request titles. Messages that differ only
+in numbers are grouped. The model returns the numbers of the automated items and of the items
+that ship a feature, so nothing it writes reaches the site.
+
+- `real commits = all commits × (1 − automated share)`, with each repository's sample
+  weighted by the commits made there. Code written with an AI assistant counts as real.
+- Features are feature pull requests (scaled up from the sample), plus feature commits in
+  repositories without a pull request by that developer.
+
+Both are estimates. Commit messages are written by the person being judged, so someone can
+phrase automated commits to pass. Only public repositories are read.
+
+GitHub can't sort users by commits, so each location ranks its 1,000 most-followed users
+(`CONSIDER`) and lists the top 256.
+
+## Quick start
+
+You need Rust, Node 24 and pnpm, and a GitHub token (no scopes needed). Judging also needs a
+[LiteLLM](https://docs.litellm.ai) or other OpenAI-compatible proxy.
 
 ```sh
-export GITHUB_TOKEN=...            # no scopes needed
-export LITELLM_BASE_URL=...        # and LITELLM_API_KEY, from scripts/create-judge-key.sh
-cargo run -- collect sweden        # one location
-cargo run -- judge <login>         # one developer's verdict
-cargo run -- export                # static JSON and badges into ./export
-cd site && pnpm install && pnpm run build   # the site, into site/dist
+export GITHUB_TOKEN=...
+export LITELLM_BASE_URL=... LITELLM_API_KEY=...   # optional
+cargo run -- collect sweden      # collect one location
+cargo run -- judge <login>       # judge one developer
+cargo run -- export              # JSON and badges into ./export
+cd site && pnpm install && pnpm run build         # the website, into site/dist
 ```
 
 Tests: `cargo test --workspace`, and `cd site && pnpm exec vp build && pnpm test`.
 
-## Deploy
+## Self-hosting
 
 Build the `Dockerfile` (one container: collector, judge, site generator and Caddy), mount a
-volume at `/data`, point `mostactivedevs.com` at it, and set:
+volume at `/data`, expose port 8080 and use `/healthz` as the health check. Run one instance.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -56,36 +92,36 @@ volume at `/data`, point `mostactivedevs.com` at it, and set:
 | `JUDGE_MAX_AGE_DAYS` | `30` | Judge a developer again after this long |
 | `CONSIDER` | `1000` | Most-followed users ranked per location |
 | `MAX_AGE_DAYS` | `3` | Collect a location again once older than this |
-| `EXPORT_MINUTES` | `60` | How often the data is exported and the pages regenerated |
+| `EXPORT_MINUTES` | `60` | How often the data is exported and pages regenerated |
 | `SITE_URL`, `SITE_NAME` | the domain | Used in pages and agent files |
 | `CONTACT` | none | Email shown in the FAQ for removal and disputes |
 
-Health check: `/healthz`. Run one instance, since each one collects and spends.
+`scripts/create-judge-key.sh` makes a budget-limited LiteLLM key for the judge.
 
-## How a verdict is made
+## Project layout
 
-For the 8 repositories a developer committed to most, up to 20 commit messages are read from
-each quarter of the year, plus up to 100 merged pull request titles. Messages that differ only
-in numbers are grouped. The model returns the numbers of the automated items and of the items
-that ship a feature, so nothing it writes reaches the site.
+Each crate in `src/` has one job.
 
-- The automated share of each repository's sample is weighted by the commits made there.
-  `real commits = all commits × (1 − share)`.
-- Features are feature pull requests (scaled up from the sample), plus feature commits in
-  repositories without a pull request by that developer.
+| Path | Job |
+|---|---|
+| `src/model` | Types for the collected data |
+| `src/locations` | The ranked places and their GitHub searches |
+| `src/graphql` | GitHub GraphQL requests, retries and rate limits |
+| `src/collector` | Collects a location's developers and their counts |
+| `src/evidence` | Samples a developer's public commits and pull requests |
+| `src/llm` | Chat completions through the proxy |
+| `src/judge` | Labels the sample and works out the verdict |
+| `src/ranking` | Orders developers by each metric |
+| `src/store` | Saves snapshots and verdicts |
+| `src/refresh` | Decides what to collect and judge next |
+| `src/badge` | SVG rank badges |
+| `src/export` | Writes the static JSON and badges |
+| `src/cli` | The `rankings` command |
+| `site/` | Generates the website from the export, built with Vite+ |
 
-It is an estimate. Commit messages are written by the person being judged, so someone can
-phrase automated commits to pass. Only public repositories are read.
+## License and credits
 
-## Limits
-
-- GitHub can't sort users by commits, so each location ranks its `CONSIDER` most-followed
-  users. Someone with very many commits and few followers is missed.
-- A judgement costs roughly $0.001 to $0.004 with Haiku (an estimate from token counts, not
-  yet measured). Tens of thousands of listed developers can exceed the proxy's per-key cap of
-  $20 per 30 days. The busiest are judged first.
-- One person who asked committers.top not to list them is left out here too (`OPTED_OUT` in
-  `crates/collector`, stored as a hash).
-
-`crates/locations/locations.toml` was derived from committers.top's presets (see
-`THIRD_PARTY_LICENSE`).
+[MIT](LICENSE). The list of locations (`src/locations/locations.toml`) and one opt-out hash
+come from [committers.top](https://github.com/ashkulz/committers.top), under its
+[MIT license](THIRD_PARTY_LICENSE). Counts come from GitHub's public API. Not affiliated with
+GitHub.

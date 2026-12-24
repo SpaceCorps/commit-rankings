@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Creates the judge's virtual key on the SpaceCorps LiteLLM proxy and stores it in
+# Creates the judge's virtual key on a LiteLLM proxy and stores it in
 # ~/.spacecorps-litellm/judge-key.txt. Run this yourself: it uses the master key. It never prints a key.
 #
 #   bash scripts/create-judge-key.sh https://<proxy address>
 #
 # JUDGE_BUDGET is the spend limit in USD per 30 days. The proxy refuses more than its own upper bound
-# (upperbound_key_generate_params in litellm-proxy's config.yaml, 20 at the time of writing).
+# (upperbound_key_generate_params in its config).
 set -euo pipefail
 
 BASE="${1:?give the proxy address}"
 DIR="${SPACECORPS_LITELLM_DIR:-$HOME/.spacecorps-litellm}"
 BUDGET="${JUDGE_BUDGET:-20}"
-[ -s "$DIR/master-key.txt" ] || { echo "Needs master-key.txt in $DIR (litellm-proxy/scripts/set-secrets.sh)" >&2; exit 1; }
+[ -s "$DIR/master-key.txt" ] || { echo "Needs master-key.txt in $DIR (the proxy's master key)" >&2; exit 1; }
 
 umask 077
 curl -fsS -X POST "${BASE%/}/key/generate" \

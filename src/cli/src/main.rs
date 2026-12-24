@@ -81,7 +81,7 @@ struct GitHub {
 
 #[derive(Args)]
 struct Model {
-    /// The SpaceCorps LiteLLM proxy. Without it, nobody is judged
+    /// A LiteLLM or other OpenAI-compatible proxy. Without it, nobody is judged
     #[arg(long, env = "LITELLM_BASE_URL")]
     llm_url: Option<String>,
     /// A virtual key of the proxy
