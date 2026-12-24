@@ -1,0 +1,59 @@
+# Serves the generated site. /srv/current is a link to the latest build (deploy/start.sh).
+{
+	auto_https off
+	admin off
+}
+
+(headers) {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Link "</sitemap.xml>; rel=\"sitemap\"; type=\"application/xml\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </openapi.json>; rel=\"service-desc\"; type=\"application/vnd.oai.openapi+json\", </.well-known/api-catalog>; rel=\"api-catalog\", </developers/>; rel=\"service-doc\""
+		+Vary Accept
+	}
+}
+
+:{$PORT:8080} {
+	root * /srv/current
+	encode zstd gzip
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Markdown for agents that ask for it: every page has index.md beside it. A separate handle
+	# block, so the headers are set for the file actually sent.
+	@markdown {
+		header Accept *text/markdown*
+		file {path}/index.md
+	}
+	handle @markdown {
+		import headers
+		header Content-Type "text/markdown; charset=utf-8"
+		rewrite * {file_match.relative}
+		file_server
+	}
+
+	handle {
+		import headers
+
+		@md path *.md
+		header @md Content-Type "text/markdown; charset=utf-8"
+		@catalog path /.well-known/api-catalog
+		header @catalog Content-Type "application/linkset+json"
+		# Data and agent files are readable from any origin.
+		@open path /api/* /openapi.json /llms.txt /.well-known/*
+		header @open Access-Control-Allow-Origin *
+		@noindex path *.md /llms.txt /openapi.json /api/* /.well-known/*
+		header @noindex X-Robots-Tag noindex
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		file_server
+	}
+
+	handle_errors {
+		rewrite * /404.html
+		file_server
+	}
+}

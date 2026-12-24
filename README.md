@@ -1,77 +1,91 @@
-# GitHub commit rankings
+# mostactivedevs.com
 
-Ranks GitHub users in each country or region by their commits over the last year. It's a Rust
-take on [committers.top](https://committers.top), with one deliberate difference: **there is no
-upper limit**. committers.top leaves users above yearly limits (7,500 public commits, 10,000
-public contributions, 20,000 in total) off its main tabs. Here every count is ranked as GitHub
-reports it.
+Ranks GitHub developers in each country or region by **real commits** and **features shipped**
+over the last year. A Rust take on [committers.top](https://committers.top), with two
+differences:
 
-## Crates
+- **Nobody is removed.** committers.top leaves people above yearly limits off its main tabs.
+  Here every developer stays, and the All commits tab shows GitHub's full count.
+- **Automated commits don't count as real.** A cheap model, called through the SpaceCorps
+  LiteLLM proxy, samples each listed developer's commits and labels the automated ones.
 
-A Cargo workspace in which each crate has one job:
+## Layout
 
-| Crate | Job |
+A Cargo workspace in which each crate has one job, and a Vite+ static site.
+
+| Path | Job |
 |---|---|
 | `crates/model` | Types for the collected data |
 | `crates/locations` | The ranked places and their GitHub searches |
 | `crates/graphql` | GitHub GraphQL requests, retries and rate limits |
-| `crates/collector` | Collects a location's users and their counts |
-| `crates/ranking` | Orders users by each metric |
-| `crates/store` | Saves snapshots and serves them ranked |
-| `crates/refresh` | Decides what to collect next |
+| `crates/collector` | Collects a location's developers and their counts |
+| `crates/evidence` | Samples a developer's public commits and pull requests |
+| `crates/llm` | Chat completions through the proxy |
+| `crates/judge` | Labels the sample and works out the verdict |
+| `crates/ranking` | Orders developers by each metric |
+| `crates/store` | Saves snapshots and verdicts |
+| `crates/refresh` | Decides what to collect and judge next |
 | `crates/badge` | SVG rank badges |
-| `crates/pages` | HTML and stylesheet |
-| `crates/web` | HTTP routes |
+| `crates/export` | Writes the static JSON and badges |
 | `crates/cli` | The `rankings` command |
+| `site/` | Generates the pages from the export, built with Vite+ |
 
 ## Run it
 
 ```sh
-cargo run --release -- collect sweden   # needs GITHUB_TOKEN; prints the ranking and saves it
-cargo run --release -- serve            # http://localhost:8080
-cargo test
+export GITHUB_TOKEN=...            # no scopes needed
+export LITELLM_BASE_URL=...        # and LITELLM_API_KEY, from scripts/create-judge-key.sh
+cargo run -- collect sweden        # one location
+cargo run -- judge <login>         # one developer's verdict
+cargo run -- export                # static JSON and badges into ./export
+cd site && pnpm install && pnpm run build   # the site, into site/dist
 ```
 
-`serve` is the whole site in one process: pages, SVG badges, JSON, sitemap, and, when
-`GITHUB_TOKEN` is set, a background task that refreshes the locations one after another. The
-token needs no scopes, as everything it reads is public.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `GITHUB_TOKEN` | none | Without it the site serves saved data and never refreshes |
-| `SITE_NAME` | `SITENAME` | Shown in the header and page titles |
-| `SITE_URL` | `http://localhost:8080` | Used in canonical links, the sitemap and badge snippets |
-| `DATA_DIR` | `data` (`/data` in Docker) | One JSON file per location. Keep it on a volume |
-| `CONSIDER` | `1000` | How many of each location's most-followed users are ranked |
-| `MAX_AGE_DAYS` | `3` | Refresh a location once its data is older than this |
-| `LISTEN` | `0.0.0.0:8080` | Address to listen on |
-| `CONTACT` | none | Email shown in the FAQ for removal requests |
-| `SOURCE_URL` | none | Source code link in the footer |
+Tests: `cargo test --workspace`, and `cd site && pnpm exec vp build && pnpm test`.
 
 ## Deploy
 
-Build the `Dockerfile`, mount a volume at `/data`, set `GITHUB_TOKEN`, `SITE_NAME` and
-`SITE_URL`, and use `/healthz` as the health check. Run one instance, since each one collects.
+Build the `Dockerfile` (one container: collector, judge, site generator and Caddy), mount a
+volume at `/data`, point `mostactivedevs.com` at it, and set:
 
-## What "true ranking" can and can't mean
+| Variable | Default | Meaning |
+|---|---|---|
+| `GITHUB_TOKEN` | none | Without it nothing is collected |
+| `LITELLM_BASE_URL`, `LITELLM_API_KEY` | none | Without them nobody is judged |
+| `JUDGE_MODEL` | `claude-haiku-5-5` | A model name of the proxy |
+| `JUDGE_MAX_AGE_DAYS` | `30` | Judge a developer again after this long |
+| `CONSIDER` | `1000` | Most-followed users ranked per location |
+| `MAX_AGE_DAYS` | `3` | Collect a location again once older than this |
+| `EXPORT_MINUTES` | `60` | How often the data is exported and the pages regenerated |
+| `SITE_URL`, `SITE_NAME` | the domain | Used in pages and agent files |
+| `CONTACT` | none | Email shown in the FAQ for removal and disputes |
 
-GitHub's API can't sort users by commits. Each location takes its most-followed users and
-ranks those by their counts, so someone with very many commits and few followers is missed.
-Raising `CONSIDER` goes deeper at the cost of a slower refresh. A search returns at most 1,000
-users, and past that the collector searches again by follower count.
+Health check: `/healthz`. Run one instance, since each one collects and spends.
 
-A full refresh of all locations at the default is on the order of tens of thousands of
-GraphQL rate-limit points against a budget of 5,000 an hour, so expect several hours.
+## How a verdict is made
 
-Heavy users often exceed GitHub's query time limit. The collector loads them alone, and then
-month by month, rather than skipping them. Any it still can't load are named on the page.
+For the 8 repositories a developer committed to most, up to 20 commit messages are read from
+each quarter of the year, plus up to 100 merged pull request titles. Messages that differ only
+in numbers are grouped. The model returns the numbers of the automated items and of the items
+that ship a feature, so nothing it writes reaches the site.
 
-One person who asked committers.top not to list them is left out here too
-(`OPTED_OUT` in `crates/collector`, stored as a hash).
+- The automated share of each repository's sample is weighted by the commits made there.
+  `real commits = all commits × (1 − share)`.
+- Features are feature pull requests (scaled up from the sample), plus feature commits in
+  repositories without a pull request by that developer.
 
-## Locations
+It is an estimate. Commit messages are written by the person being judged, so someone can
+phrase automated commits to pass. Only public repositories are read.
 
-`crates/locations/locations.toml` lists each place and the words searched for in the free-text location of
-GitHub profiles. It was derived from committers.top's presets (see `THIRD_PARTY_LICENSE`).
-Changing a place's terms makes it collect again. Unlike committers.top, a profile that names
-many places is ranked in each of them.
+## Limits
+
+- GitHub can't sort users by commits, so each location ranks its `CONSIDER` most-followed
+  users. Someone with very many commits and few followers is missed.
+- A judgement costs roughly $0.001 to $0.004 with Haiku (an estimate from token counts, not
+  yet measured). Tens of thousands of listed developers can exceed the proxy's per-key cap of
+  $20 per 30 days. The busiest are judged first.
+- One person who asked committers.top not to list them is left out here too (`OPTED_OUT` in
+  `crates/collector`, stored as a hash).
+
+`crates/locations/locations.toml` was derived from committers.top's presets (see
+`THIRD_PARTY_LICENSE`).

@@ -1,0 +1,14 @@
+[package]
+name = "rankings-evidence"
+description = "Samples a developer's public commits and pull requests"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+jiff.workspace = true
+rankings-graphql.workspace = true
+rankings-model.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

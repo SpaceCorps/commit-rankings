@@ -10,5 +10,6 @@ anyhow.workspace = true
 rankings-locations.workspace = true
 rankings-model.workspace = true
 rankings-ranking.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

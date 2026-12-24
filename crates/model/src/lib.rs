@@ -33,3 +33,55 @@ pub struct Snapshot {
     /// Users GitHub returned no counts for, even one month at a time.
     pub unavailable: Vec<String>,
 }
+
+/// What the model made of one developer's last year.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Verdict {
+    pub login: String,
+    pub judged_at: Timestamp,
+    pub model: String,
+    /// Share of the developer's public commits judged automated, from 0 to 1.
+    pub automated_share: f64,
+    /// Features shipped, estimated from merged pull requests and direct commits.
+    pub features: u64,
+    /// How many commits and pull requests the estimate was made from.
+    pub sampled_commits: u64,
+    pub sampled_pull_requests: u64,
+}
+
+impl Verdict {
+    /// The commits left after taking out the automated share.
+    pub fn real_commits(&self, commits: u64) -> u64 {
+        (commits as f64 * (1.0 - self.automated_share.clamp(0.0, 1.0))).round() as u64
+    }
+}
+
+/// A sample of one developer's public work over the last year.
+#[derive(Debug, Clone, Default)]
+pub struct Evidence {
+    pub repositories: Vec<Repository>,
+    /// All merged public pull requests, of which `pull_requests` is a sample.
+    pub merged_pull_requests: u64,
+    pub pull_requests: Vec<PullRequest>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Repository {
+    pub name: String,
+    /// The developer's commits here over the year, as GitHub counts them.
+    pub commits: u64,
+    pub sample: Vec<Commit>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Commit {
+    pub headline: String,
+    pub files: u64,
+    pub lines: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct PullRequest {
+    pub repository: String,
+    pub title: String,
+}

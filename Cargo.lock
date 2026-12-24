@@ -1086,14 +1086,13 @@ dependencies = [
  "clap",
  "jiff",
  "rankings-collector",
+ "rankings-export",
  "rankings-graphql",
+ "rankings-llm",
  "rankings-locations",
- "rankings-pages",
  "rankings-ranking",
  "rankings-refresh",
  "rankings-store",
- "rankings-web",
- "reqwest",
  "serde_json",
  "tokio",
  "tracing",
@@ -1122,6 +1121,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "rankings-evidence"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "rankings-graphql",
+ "rankings-model",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "rankings-export"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rankings-badge",
+ "rankings-locations",
+ "rankings-ranking",
+ "rankings-store",
+ "serde_json",
+]
+
+[[package]]
 name = "rankings-graphql"
 version = "0.1.0"
 dependencies = [
@@ -1132,6 +1155,27 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "rankings-judge"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "rankings-llm",
+ "rankings-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rankings-llm"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde_json",
 ]
 
 [[package]]
@@ -1151,15 +1195,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rankings-pages"
-version = "0.1.0"
-dependencies = [
- "maud",
- "rankings-locations",
- "rankings-ranking",
-]
-
-[[package]]
 name = "rankings-ranking"
 version = "0.1.0"
 dependencies = [
@@ -1172,11 +1207,16 @@ dependencies = [
 name = "rankings-refresh"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "jiff",
  "rankings-collector",
+ "rankings-evidence",
  "rankings-graphql",
+ "rankings-judge",
+ "rankings-llm",
  "rankings-locations",
  "rankings-model",
+ "rankings-ranking",
  "rankings-store",
  "tokio",
  "tracing",
@@ -1190,22 +1230,9 @@ dependencies = [
  "rankings-locations",
  "rankings-model",
  "rankings-ranking",
+ "serde",
  "serde_json",
  "tracing",
-]
-
-[[package]]
-name = "rankings-web"
-version = "0.1.0"
-dependencies = [
- "axum",
- "maud",
- "rankings-badge",
- "rankings-locations",
- "rankings-pages",
- "rankings-ranking",
- "rankings-store",
- "serde_json",
 ]
 
 [[package]]

@@ -1,3 +1,7 @@
 target
 data
+export
 .git
+site/node_modules
+site/build
+site/dist

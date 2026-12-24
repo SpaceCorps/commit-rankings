@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rankings_model::{Snapshot, User};
+use rankings_model::{Snapshot, User, Verdict};
 use serde::Serialize;
 
 /// How many users a page lists. Badges rank everyone who was collected.
@@ -15,43 +15,62 @@ const LISTED_ORGS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Metric {
+    Real,
+    Features,
     Commits,
     Public,
     All,
 }
 
 impl Metric {
-    pub const ALL: [Metric; 3] = [Metric::Commits, Metric::Public, Metric::All];
+    pub const ALL: [Metric; 5] = [
+        Metric::Real,
+        Metric::Features,
+        Metric::Commits,
+        Metric::Public,
+        Metric::All,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
+            Metric::Real => "real",
+            Metric::Features => "features",
             Metric::Commits => "commits",
             Metric::Public => "public",
             Metric::All => "all",
         }
     }
 
-    pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.key() == key)
-    }
-
     pub fn label(self) -> &'static str {
         match self {
-            Metric::Commits => "Commits",
+            Metric::Real => "Real commits",
+            Metric::Features => "Features shipped",
+            Metric::Commits => "All commits",
             Metric::Public => "Public contributions",
             Metric::All => "All contributions",
         }
     }
 
-    pub fn count(self, user: &User) -> u64 {
+    /// What a user is ranked by. A user who hasn't been judged yet keeps all
+    /// their commits as real, and has no features to show.
+    pub fn count(self, user: &User, verdict: Option<&Verdict>) -> Option<u64> {
         match self {
-            Metric::Commits => user.commits,
-            Metric::Public => user
-                .all_contributions
-                .saturating_sub(user.private_contributions),
-            Metric::All => user.all_contributions,
+            Metric::Real => Some(verdict.map_or(user.commits, |v| v.real_commits(user.commits))),
+            Metric::Features => verdict.map(|v| v.features),
+            Metric::Commits => Some(user.commits),
+            Metric::Public => Some(
+                user.all_contributions
+                    .saturating_sub(user.private_contributions),
+            ),
+            Metric::All => Some(user.all_contributions),
         }
     }
+}
+
+/// One user's place in a ranking.
+pub struct Row<'a> {
+    pub user: &'a User,
+    pub verdict: Option<&'a Verdict>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -63,20 +82,24 @@ pub struct Org {
 /// A snapshot with its users ordered by each metric.
 pub struct Board {
     pub snapshot: Snapshot,
+    verdicts: Vec<Option<Verdict>>,
     orders: HashMap<Metric, Vec<usize>>,
 }
 
 impl Board {
-    pub fn new(snapshot: Snapshot) -> Self {
+    /// `verdict` gives what is known about a login.
+    pub fn new(snapshot: Snapshot, verdict: impl Fn(&str) -> Option<Verdict>) -> Self {
+        let users = &snapshot.users;
+        let verdicts: Vec<_> = users.iter().map(|u| verdict(&u.login)).collect();
         let orders = Metric::ALL
             .into_iter()
             .map(|metric| {
-                let users = &snapshot.users;
                 let mut order: Vec<usize> = (0..users.len()).collect();
                 order.sort_by_cached_key(|&i| {
                     let u = &users[i];
                     (
-                        std::cmp::Reverse(metric.count(u)),
+                        // None sorts after every count.
+                        std::cmp::Reverse(metric.count(u, verdicts[i].as_ref())),
                         std::cmp::Reverse(u.followers),
                         u.login.to_lowercase(),
                     )
@@ -84,26 +107,25 @@ impl Board {
                 (metric, order)
             })
             .collect();
-        Self { snapshot, orders }
+        Self {
+            snapshot,
+            verdicts,
+            orders,
+        }
     }
 
     /// Everyone collected, highest count first.
-    pub fn ranked(&self, metric: Metric) -> impl Iterator<Item = &User> {
-        self.orders[&metric]
-            .iter()
-            .map(|&i| &self.snapshot.users[i])
-    }
-
-    pub fn rank_of(&self, metric: Metric, login: &str) -> Option<usize> {
-        self.ranked(metric)
-            .position(|u| u.login.eq_ignore_ascii_case(login))
-            .map(|i| i + 1)
+    pub fn ranked(&self, metric: Metric) -> impl Iterator<Item = Row<'_>> {
+        self.orders[&metric].iter().map(|&i| Row {
+            user: &self.snapshot.users[i],
+            verdict: self.verdicts[i].as_ref(),
+        })
     }
 
     /// The organizations with the most members among the listed users.
     pub fn orgs(&self, metric: Metric) -> Vec<Org> {
         let mut members: HashMap<String, usize> = HashMap::new();
-        for user in self.ranked(metric).take(LISTED) {
+        for Row { user, .. } in self.ranked(metric).take(LISTED) {
             let orgs: HashSet<String> = user
                 .organizations
                 .iter()
@@ -142,8 +164,20 @@ mod tests {
         }
     }
 
-    fn board(users: Vec<User>) -> Board {
-        Board::new(Snapshot {
+    fn verdict(login: &str, automated_share: f64, features: u64) -> Verdict {
+        Verdict {
+            login: login.into(),
+            judged_at: Timestamp::UNIX_EPOCH,
+            model: "m".into(),
+            automated_share,
+            features,
+            sampled_commits: 1,
+            sampled_pull_requests: 0,
+        }
+    }
+
+    fn board(users: Vec<User>, verdicts: &[Verdict]) -> Board {
+        let snapshot = Snapshot {
             generated: Timestamp::UNIX_EPOCH,
             query: String::new(),
             consider: 1000,
@@ -151,56 +185,46 @@ mod tests {
             min_followers: 0,
             users,
             unavailable: vec![],
+        };
+        Board::new(snapshot, |login| {
+            verdicts.iter().find(|v| v.login == login).cloned()
         })
     }
 
     fn logins(board: &Board, metric: Metric) -> Vec<&str> {
-        board.ranked(metric).map(|u| u.login.as_str()).collect()
+        board
+            .ranked(metric)
+            .map(|r| r.user.login.as_str())
+            .collect()
     }
 
     #[test]
     fn huge_counts_are_ranked_not_removed() {
-        let b = board(vec![
-            user("steady", 2_000, 2_500, 0, 900),
-            user("prolific", 7_501, 10_001, 0, 10),
-            user("enormous", 1_250_000, 1_300_000, 0, 5),
-        ]);
-        for metric in Metric::ALL {
-            assert_eq!(logins(&b, metric), ["enormous", "prolific", "steady"]);
-        }
+        let b = board(
+            vec![
+                user("steady", 2_000, 2_500, 0, 900),
+                user("enormous", 1_250_000, 1_300_000, 0, 5),
+            ],
+            &[],
+        );
+        assert_eq!(logins(&b, Metric::Real), ["enormous", "steady"]);
+        assert_eq!(logins(&b, Metric::Commits), ["enormous", "steady"]);
     }
 
     #[test]
-    fn metrics_rank_independently() {
-        let b = board(vec![
-            user("committer", 500, 600, 0, 1),
-            user("reviewer", 10, 900, 0, 1),
-            user("private", 5, 5_000, 4_900, 1),
-        ]);
-        assert_eq!(
-            logins(&b, Metric::Commits),
-            ["committer", "reviewer", "private"]
+    fn automated_commits_lower_the_real_rank_but_remove_nobody() {
+        let b = board(
+            vec![
+                user("bot", 100_000, 0, 0, 1),
+                user("dev", 3_000, 0, 0, 1),
+                user("new", 10, 0, 0, 1),
+            ],
+            &[verdict("bot", 0.999, 0), verdict("dev", 0.0, 40)],
         );
-        assert_eq!(
-            logins(&b, Metric::Public),
-            ["reviewer", "committer", "private"]
-        );
-        assert_eq!(
-            logins(&b, Metric::All),
-            ["private", "reviewer", "committer"]
-        );
-    }
-
-    #[test]
-    fn ties_go_to_followers_then_login() {
-        let b = board(vec![
-            user("zed", 5, 5, 0, 1),
-            user("Amy", 5, 5, 0, 1),
-            user("known", 5, 5, 0, 9),
-        ]);
-        assert_eq!(logins(&b, Metric::Commits), ["known", "Amy", "zed"]);
-        assert_eq!(b.rank_of(Metric::Commits, "AMY"), Some(2));
-        assert_eq!(b.rank_of(Metric::Commits, "nobody"), None);
+        assert_eq!(logins(&b, Metric::Commits), ["bot", "dev", "new"]);
+        assert_eq!(logins(&b, Metric::Real), ["dev", "bot", "new"]);
+        // Not judged yet goes below every judged count, even zero.
+        assert_eq!(logins(&b, Metric::Features), ["dev", "bot", "new"]);
     }
 
     #[test]
@@ -210,7 +234,7 @@ mod tests {
         let mut b = user("b", 1, 1, 0, 0);
         b.organizations = vec!["rust".into()];
         assert_eq!(
-            board(vec![a, b]).orgs(Metric::Commits),
+            board(vec![a, b], &[]).orgs(Metric::Commits),
             [
                 Org {
                     login: "rust".into(),

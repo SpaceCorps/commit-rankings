@@ -1,0 +1,11 @@
+[package]
+name = "rankings-llm"
+description = "Chat completions through an OpenAI-compatible proxy"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true

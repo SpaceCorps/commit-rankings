@@ -1,76 +1,118 @@
-use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use jiff::SignedDuration;
 use rankings_collector::Collector;
 use rankings_graphql::Client;
+use rankings_llm::Llm;
 use rankings_locations as locations;
-use rankings_pages::Site;
-use rankings_ranking::{Board, LISTED, Metric};
+use rankings_ranking::{LISTED, Metric};
 use rankings_refresh::Refresher;
+use rankings_refresh::judging::Judge;
 use rankings_store::Store;
-use rankings_web as web;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
-/// Ranks GitHub users in each country by their commits, with no upper limit.
+/// Ranks GitHub users in each country by their real commits.
 #[derive(Parser)]
 struct Cli {
+    /// Where the collected data is kept
+    #[arg(long, env = "DATA_DIR", default_value = "data", global = true)]
+    data_dir: PathBuf,
     #[command(subcommand)]
     command: Command,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// Serve the site, and keep its data fresh when a token is set
-    Serve(Serve),
-    /// Collect one location and save it for `serve`
+    /// Keep collecting, judging and exporting until stopped
+    Run {
+        #[command(flatten)]
+        github: GitHub,
+        #[command(flatten)]
+        model: Model,
+        /// Where the static files are written
+        #[arg(long, env = "EXPORT_DIR", default_value = "export")]
+        out: PathBuf,
+        /// Collect a location again once its data is this many days old
+        #[arg(long, env = "MAX_AGE_DAYS", default_value_t = 3)]
+        max_age_days: u32,
+        /// How many of a location's most-followed users to rank
+        #[arg(long, env = "CONSIDER", default_value_t = 1000)]
+        consider: usize,
+        /// Minutes between exports
+        #[arg(long, env = "EXPORT_MINUTES", default_value_t = 60)]
+        export_minutes: u64,
+    },
+    /// Collect one location and print it
     Collect {
         /// A location from `locations`, such as "sweden"
         location: String,
-        #[arg(long, env = "GITHUB_TOKEN", hide_env_values = true)]
-        token: String,
         #[command(flatten)]
-        data: Data,
+        github: GitHub,
+        #[arg(long, env = "CONSIDER", default_value_t = 1000)]
+        consider: usize,
+    },
+    /// Judge one developer and print the verdict
+    Judge {
+        login: String,
+        #[command(flatten)]
+        github: GitHub,
+        #[command(flatten)]
+        model: Model,
+    },
+    /// Write the static files from the collected data
+    Export {
+        #[arg(long, env = "EXPORT_DIR", default_value = "export")]
+        out: PathBuf,
     },
     /// List the locations
     Locations,
 }
 
 #[derive(Args)]
-struct Data {
-    /// Where the collected data is kept
-    #[arg(long, env = "DATA_DIR", default_value = "data")]
-    data_dir: PathBuf,
-    /// How many of a location's most-followed users to rank
-    #[arg(long, env = "CONSIDER", default_value_t = 1000)]
-    consider: usize,
+struct GitHub {
+    /// A GitHub token. It needs no scopes, as everything read is public
+    #[arg(long = "github-token", env = "GITHUB_TOKEN", hide_env_values = true)]
+    token: String,
 }
 
 #[derive(Args)]
-struct Serve {
-    #[arg(long, env = "LISTEN", default_value = "0.0.0.0:8080")]
-    listen: SocketAddr,
-    /// A GitHub token. It needs no scopes, as everything read is public
-    #[arg(long, env = "GITHUB_TOKEN", hide_env_values = true)]
-    token: Option<String>,
-    /// Collect a location again once its data is this many days old
-    #[arg(long, env = "MAX_AGE_DAYS", default_value_t = 3)]
-    max_age_days: u32,
-    #[arg(long, env = "SITE_NAME", default_value = "SITENAME")]
-    site_name: String,
-    #[arg(long, env = "SITE_URL", default_value = "http://localhost:8080")]
-    site_url: String,
-    /// Link to the source code in the footer
-    #[arg(long, env = "SOURCE_URL")]
-    source_url: Option<String>,
-    /// An email address for people who want to be removed
-    #[arg(long, env = "CONTACT")]
-    contact: Option<String>,
-    #[command(flatten)]
-    data: Data,
+struct Model {
+    /// The SpaceCorps LiteLLM proxy. Without it, nobody is judged
+    #[arg(long, env = "LITELLM_BASE_URL")]
+    llm_url: Option<String>,
+    /// A virtual key of the proxy
+    #[arg(long, env = "LITELLM_API_KEY", hide_env_values = true)]
+    llm_key: Option<String>,
+    #[arg(long, env = "JUDGE_MODEL", default_value = "claude-haiku-5-5")]
+    judge_model: String,
+    /// Judge a developer again after this many days
+    #[arg(long, env = "JUDGE_MAX_AGE_DAYS", default_value_t = 30)]
+    judge_max_age_days: u32,
+}
+
+impl Model {
+    fn judge(self, store: Arc<Store>, token: String) -> Result<Option<Judge>> {
+        let (Some(url), Some(key)) = (
+            self.llm_url.filter(|s| !s.is_empty()),
+            self.llm_key.filter(|s| !s.is_empty()),
+        ) else {
+            return Ok(None);
+        };
+        Ok(Some(Judge {
+            store,
+            github: Client::new(token)?,
+            llm: Llm::new(&url, key, self.judge_model)?,
+            max_age: days(self.judge_max_age_days),
+        }))
+    }
+}
+
+fn days(n: u32) -> SignedDuration {
+    SignedDuration::from_hours(24 * i64::from(n))
 }
 
 #[tokio::main]
@@ -78,89 +120,75 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
-    match Cli::parse().command {
-        Command::Serve(args) => serve(args).await,
+    let cli = Cli::parse();
+    if let Command::Locations = cli.command {
+        for location in locations::all() {
+            println!("{}\t{}", location.slug, location.title);
+        }
+        return Ok(());
+    }
+    let store = Arc::new(Store::open(cli.data_dir)?);
+    match cli.command {
+        Command::Locations => unreachable!("handled above"),
+        Command::Export { out } => rankings_export::export(&store, &out),
         Command::Collect {
             location,
-            token,
-            data,
-        } => collect(&location, token, data).await,
-        Command::Locations => {
-            for location in locations::all() {
-                println!("{}\t{}", location.slug, location.title);
-            }
+            github,
+            consider,
+        } => collect(&store, &location, github.token, consider).await,
+        Command::Judge {
+            login,
+            github,
+            model,
+        } => {
+            let judge = model
+                .judge(store.clone(), github.token)?
+                .context("set LITELLM_BASE_URL and LITELLM_API_KEY")?;
+            judge.one(&login).await?;
+            println!("{:#?}", store.verdict(&login).context("a verdict")?);
             Ok(())
         }
-    }
-}
-
-async fn serve(args: Serve) -> Result<()> {
-    let store = Arc::new(Store::open(args.data.data_dir)?);
-    match args.token.filter(|t| !t.is_empty()) {
-        Some(token) => {
+        Command::Run {
+            github,
+            model,
+            out,
+            max_age_days,
+            consider,
+            export_minutes,
+        } => {
+            match model.judge(store.clone(), github.token.clone())? {
+                Some(judge) => drop(tokio::spawn(judge.run())),
+                None => warn!("no model proxy is set, so commits won't be judged"),
+            }
             let refresher = Refresher {
                 store: store.clone(),
-                collector: Collector::new(Client::new(token)?),
-                consider: args.data.consider,
-                max_age: SignedDuration::from_hours(24 * i64::from(args.max_age_days)),
+                collector: Collector::new(Client::new(github.token)?),
+                consider,
+                max_age: days(max_age_days),
             };
             tokio::spawn(refresher.run());
-        }
-        None => warn!("GITHUB_TOKEN is not set, so the data won't be refreshed"),
-    }
-    let app = web::router(web::App {
-        site: Site {
-            name: args.site_name,
-            url: args.site_url.trim_end_matches('/').to_string(),
-            source: args.source_url,
-            contact: args.contact,
-        },
-        store,
-        consider: args.data.consider,
-    });
-    let listener = tokio::net::TcpListener::bind(args.listen)
-        .await
-        .with_context(|| format!("listening on {}", args.listen))?;
-    info!("listening on http://{}", args.listen);
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown())
-        .await?;
-    Ok(())
-}
-
-/// Resolves on Ctrl-C, or on the SIGTERM a container is stopped with.
-async fn shutdown() {
-    let interrupt = async {
-        tokio::signal::ctrl_c().await.ok();
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
+            let mut every = tokio::time::interval(Duration::from_secs(60 * export_minutes.max(1)));
+            loop {
+                every.tick().await;
+                match rankings_export::export(&store, &out) {
+                    Ok(()) => info!("exported to {}", out.display()),
+                    Err(error) => error!("could not export: {error:#}"),
+                }
             }
-            Err(_) => std::future::pending().await,
         }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        () = interrupt => {}
-        () = terminate => {}
     }
 }
 
-async fn collect(slug: &str, token: String, data: Data) -> Result<()> {
+async fn collect(store: &Store, slug: &str, token: String, consider: usize) -> Result<()> {
     let location = locations::find(slug)
         .with_context(|| format!("no location is called {slug:?}, see `locations`"))?;
-    let store = Store::open(data.data_dir)?;
     let snapshot = Collector::new(Client::new(token)?)
-        .collect(&location.query(), data.consider)
+        .collect(&location.query(), consider)
         .await?;
-    let board = Board::new(snapshot.clone());
-    for (i, user) in board.ranked(Metric::Commits).take(LISTED).enumerate() {
-        println!("{}\t{}\t{}", i + 1, user.login, user.commits);
+    store.put(&location.slug, snapshot)?;
+    let board = store.board(slug).context("the board just saved")?;
+    for (i, row) in board.ranked(Metric::Commits).take(LISTED).enumerate() {
+        println!("{}\t{}\t{}", i + 1, row.user.login, row.user.commits);
     }
-    store.put(&location.slug, snapshot)
+    Ok(())
 }

@@ -6,7 +6,13 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyhow.workspace = true
 jiff.workspace = true
+rankings-evidence.workspace = true
+rankings-graphql.workspace = true
+rankings-judge.workspace = true
+rankings-llm.workspace = true
+rankings-ranking.workspace = true
 rankings-collector.workspace = true
 rankings-locations.workspace = true
 rankings-store.workspace = true
@@ -14,5 +20,4 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-rankings-graphql.workspace = true
 rankings-model.workspace = true

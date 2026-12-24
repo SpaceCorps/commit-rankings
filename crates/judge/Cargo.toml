@@ -1,0 +1,14 @@
+[package]
+name = "rankings-judge"
+description = "Asks a model which commits are automated and what shipped"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+jiff.workspace = true
+rankings-llm.workspace = true
+rankings-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true

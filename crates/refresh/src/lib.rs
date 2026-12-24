@@ -1,4 +1,6 @@
-//! Keeps every location's data fresh while the site is being served.
+//! Keeps every location's data fresh, and judges the developers listed.
+
+pub mod judging;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -62,12 +64,9 @@ impl Refresher {
             .filter_map(|l| {
                 let generated = self
                     .store
-                    .get(&l.slug)
-                    .filter(|board| {
-                        let s = &board.snapshot;
-                        s.query == l.query() && s.consider == self.consider
-                    })
-                    .map(|board| board.snapshot.generated);
+                    .snapshot(&l.slug)
+                    .filter(|s| s.query == l.query() && s.consider == self.consider)
+                    .map(|s| s.generated);
                 match generated {
                     Some(at) if now.duration_since(at) < self.max_age => None,
                     at => Some((at, l.slug != "worldwide", l)),
