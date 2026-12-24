@@ -9,8 +9,9 @@ use std::sync::{Arc, RwLock};
 use anyhow::{Context, Result};
 use tracing::warn;
 
-use crate::locations;
-use crate::ranking::{Board, Snapshot};
+use rankings_locations as locations;
+use rankings_model::Snapshot;
+use rankings_ranking::Board;
 
 pub struct Store {
     dir: PathBuf,

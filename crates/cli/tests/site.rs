@@ -8,11 +8,12 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use rankings::github::Client;
-use rankings::pages::Site;
-use rankings::ranking::{Board, Metric};
-use rankings::store::Store;
-use rankings::web;
+use rankings_collector::Collector;
+use rankings_graphql::Client;
+use rankings_pages::Site;
+use rankings_ranking::{Board, Metric};
+use rankings_store::Store;
+use rankings_web as web;
 use serde_json::{Value, json};
 
 async fn listen(router: Router) -> String {
@@ -108,8 +109,11 @@ async fn heaviest_users_are_collected_and_ranked_first() {
     let api = listen(github(Arc::default())).await;
     let client =
         Client::with_url("token".into(), format!("{api}/graphql"), Duration::ZERO).unwrap();
-    let location = rankings::locations::find("sweden").unwrap();
-    let snapshot = client.collect(&location.query(), 1000).await.unwrap();
+    let location = rankings_locations::find("sweden").unwrap();
+    let snapshot = Collector::new(client)
+        .collect(&location.query(), 1000)
+        .await
+        .unwrap();
 
     assert_eq!(snapshot.total_users, 1234);
     assert_eq!(snapshot.min_followers, 20);

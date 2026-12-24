@@ -1,0 +1,16 @@
+[package]
+name = "rankings-web"
+description = "The HTTP routes"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+maud.workspace = true
+rankings-badge.workspace = true
+rankings-locations.workspace = true
+rankings-pages.workspace = true
+rankings-ranking.workspace = true
+rankings-store.workspace = true
+serde_json.workspace = true

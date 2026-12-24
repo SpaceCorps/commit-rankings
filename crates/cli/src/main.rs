@@ -5,12 +5,14 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use jiff::SignedDuration;
-use rankings::github::Client;
-use rankings::pages::Site;
-use rankings::ranking::{Board, LISTED, Metric};
-use rankings::refresh::Refresher;
-use rankings::store::Store;
-use rankings::{locations, web};
+use rankings_collector::Collector;
+use rankings_graphql::Client;
+use rankings_locations as locations;
+use rankings_pages::Site;
+use rankings_ranking::{Board, LISTED, Metric};
+use rankings_refresh::Refresher;
+use rankings_store::Store;
+use rankings_web as web;
 use tracing::{info, warn};
 
 /// Ranks GitHub users in each country by their commits, with no upper limit.
@@ -98,7 +100,7 @@ async fn serve(args: Serve) -> Result<()> {
         Some(token) => {
             let refresher = Refresher {
                 store: store.clone(),
-                client: Client::new(token)?,
+                collector: Collector::new(Client::new(token)?),
                 consider: args.data.consider,
                 max_age: SignedDuration::from_hours(24 * i64::from(args.max_age_days)),
             };
@@ -153,7 +155,7 @@ async fn collect(slug: &str, token: String, data: Data) -> Result<()> {
     let location = locations::find(slug)
         .with_context(|| format!("no location is called {slug:?}, see `locations`"))?;
     let store = Store::open(data.data_dir)?;
-    let snapshot = Client::new(token)?
+    let snapshot = Collector::new(Client::new(token)?)
         .collect(&location.query(), data.consider)
         .await?;
     let board = Board::new(snapshot.clone());

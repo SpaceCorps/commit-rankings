@@ -1,0 +1,16 @@
+[package]
+name = "rankings-collector"
+description = "Collects a location's users and their counts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+jiff.workspace = true
+rankings-graphql.workspace = true
+rankings-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true

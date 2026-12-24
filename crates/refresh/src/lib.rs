@@ -6,16 +6,16 @@ use std::sync::Arc;
 use jiff::{SignedDuration, Timestamp};
 use tracing::{error, info};
 
-use crate::github::Client;
-use crate::locations::{self, Location};
-use crate::store::Store;
+use rankings_collector::Collector;
+use rankings_locations::{self as locations, Location};
+use rankings_store::Store;
 
 const IDLE: std::time::Duration = std::time::Duration::from_secs(300);
 const RETRY_AFTER: SignedDuration = SignedDuration::from_hours(1);
 
 pub struct Refresher {
     pub store: Arc<Store>,
-    pub client: Client,
+    pub collector: Collector,
     pub consider: usize,
     pub max_age: SignedDuration,
 }
@@ -31,7 +31,11 @@ impl Refresher {
                 continue;
             };
             info!("collecting {}", location.slug);
-            let result = match self.client.collect(&location.query(), self.consider).await {
+            let result = match self
+                .collector
+                .collect(&location.query(), self.consider)
+                .await
+            {
                 Ok(snapshot) => {
                     info!(
                         "collected {}: {} users",
@@ -77,7 +81,8 @@ impl Refresher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ranking::Snapshot;
+    use rankings_graphql::Client;
+    use rankings_model::Snapshot;
 
     fn snapshot(location: &Location, generated: Timestamp) -> Snapshot {
         Snapshot {
@@ -97,7 +102,7 @@ mod tests {
         let store = Arc::new(Store::open(dir.clone()).unwrap());
         let refresher = Refresher {
             store: store.clone(),
-            client: Client::new(String::new()).unwrap(),
+            collector: Collector::new(Client::new(String::new()).unwrap()),
             consider: 10,
             max_age: SignedDuration::from_hours(24),
         };

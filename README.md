@@ -6,6 +6,24 @@ upper limit**. committers.top leaves users above yearly limits (7,500 public com
 public contributions, 20,000 in total) off its main tabs. Here every count is ranked as GitHub
 reports it.
 
+## Crates
+
+A Cargo workspace in which each crate has one job:
+
+| Crate | Job |
+|---|---|
+| `crates/model` | Types for the collected data |
+| `crates/locations` | The ranked places and their GitHub searches |
+| `crates/graphql` | GitHub GraphQL requests, retries and rate limits |
+| `crates/collector` | Collects a location's users and their counts |
+| `crates/ranking` | Orders users by each metric |
+| `crates/store` | Saves snapshots and serves them ranked |
+| `crates/refresh` | Decides what to collect next |
+| `crates/badge` | SVG rank badges |
+| `crates/pages` | HTML and stylesheet |
+| `crates/web` | HTTP routes |
+| `crates/cli` | The `rankings` command |
+
 ## Run it
 
 ```sh
@@ -49,11 +67,11 @@ Heavy users often exceed GitHub's query time limit. The collector loads them alo
 month by month, rather than skipping them. Any it still can't load are named on the page.
 
 One person who asked committers.top not to list them is left out here too
-(`OPTED_OUT` in `src/github.rs`, stored as a hash).
+(`OPTED_OUT` in `crates/collector`, stored as a hash).
 
 ## Locations
 
-`locations.toml` lists each place and the words searched for in the free-text location of
+`crates/locations/locations.toml` lists each place and the words searched for in the free-text location of
 GitHub profiles. It was derived from committers.top's presets (see `THIRD_PARTY_LICENSE`).
 Changing a place's terms makes it collect again. Unlike committers.top, a profile that names
 many places is ranked in each of them.

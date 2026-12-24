@@ -1,0 +1,13 @@
+[package]
+name = "rankings-ranking"
+description = "Orders collected users by each metric"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rankings-model.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+jiff.workspace = true

@@ -10,11 +10,11 @@ use axum::{Json, Router};
 use maud::Html;
 use serde_json::json;
 
-use crate::badge;
-use crate::locations::{self, Location};
-use crate::pages::{self, Site};
-use crate::ranking::{LISTED, Metric};
-use crate::store::Store;
+use rankings_badge as badge;
+use rankings_locations::{self as locations, Location};
+use rankings_pages::{self as pages, Site};
+use rankings_ranking::{LISTED, Metric};
+use rankings_store::Store;
 
 pub struct App {
     pub site: Site,
@@ -57,7 +57,12 @@ async fn missing(State(app): Shared) -> Response {
 }
 
 async fn home(State(app): Shared) -> Response {
-    cached(pages::home(&app.site, &app.store))
+    let leader = |slug: &str| {
+        let board = app.store.get(slug)?;
+        let top = board.ranked(Metric::Commits).next()?;
+        Some(top.login.clone())
+    };
+    cached(pages::home(&app.site, leader))
 }
 
 async fn faq(State(app): Shared) -> Response {
@@ -170,7 +175,7 @@ async fn badge(
 }
 
 async fn style() -> Response {
-    let css = include_str!("../assets/style.css");
+    let css = pages::STYLE;
     (
         [CACHE, (header::CONTENT_TYPE, "text/css; charset=utf-8")],
         css,
@@ -179,7 +184,7 @@ async fn style() -> Response {
 }
 
 async fn favicon() -> Response {
-    let svg = include_str!("../assets/favicon.svg");
+    let svg = pages::FAVICON;
     ([CACHE, (header::CONTENT_TYPE, "image/svg+xml")], svg).into_response()
 }
 

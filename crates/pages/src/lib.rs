@@ -2,9 +2,13 @@
 
 use maud::{DOCTYPE, Html, html};
 
-use crate::locations::{self, Location};
-use crate::ranking::{Board, LISTED, Metric};
-use crate::store::Store;
+use rankings_locations::{self as locations, Location};
+use rankings_ranking::{Board, LISTED, Metric};
+
+/// The stylesheet the pages link to as `/style.css`.
+pub const STYLE: &str = include_str!("../assets/style.css");
+/// The icon the pages link to as `/favicon.svg`.
+pub const FAVICON: &str = include_str!("../assets/favicon.svg");
 
 pub struct Site {
     pub name: String,
@@ -99,7 +103,8 @@ fn page(site: &Site, meta: Meta, content: Html) -> Html {
     }
 }
 
-pub fn home(site: &Site, store: &Store) -> Html {
+/// `leader` names the top committer of a location, if it has been collected.
+pub fn home(site: &Site, leader: impl Fn(&str) -> Option<String>) -> Html {
     let mut places: Vec<&Location> = locations::all()
         .iter()
         .filter(|l| l.slug != "worldwide")
@@ -128,8 +133,7 @@ pub fn home(site: &Site, store: &Store) -> Html {
                 @for l in &places {
                     li {
                         a href=(location_path(l, Metric::Commits)) { (l.title) }
-                        @if let Some(top) = store.get(&l.slug)
-                            .and_then(|b| b.ranked(Metric::Commits).next().map(|u| u.login.clone())) {
+                        @if let Some(top) = leader(&l.slug) {
                             span { (top) }
                         }
                     }

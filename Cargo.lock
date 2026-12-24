@@ -1085,15 +1085,127 @@ dependencies = [
  "axum",
  "clap",
  "jiff",
- "maud",
+ "rankings-collector",
+ "rankings-graphql",
+ "rankings-locations",
+ "rankings-pages",
+ "rankings-ranking",
+ "rankings-refresh",
+ "rankings-store",
+ "rankings-web",
  "reqwest",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "rankings-badge"
+version = "0.1.0"
+dependencies = [
+ "maud",
+]
+
+[[package]]
+name = "rankings-collector"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "rankings-graphql",
+ "rankings-model",
  "serde",
  "serde_json",
  "sha2",
- "tokio",
- "toml",
  "tracing",
- "tracing-subscriber",
+]
+
+[[package]]
+name = "rankings-graphql"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "rankings-locations"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "rankings-model"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "serde",
+]
+
+[[package]]
+name = "rankings-pages"
+version = "0.1.0"
+dependencies = [
+ "maud",
+ "rankings-locations",
+ "rankings-ranking",
+]
+
+[[package]]
+name = "rankings-ranking"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "rankings-model",
+ "serde",
+]
+
+[[package]]
+name = "rankings-refresh"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "rankings-collector",
+ "rankings-graphql",
+ "rankings-locations",
+ "rankings-model",
+ "rankings-store",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "rankings-store"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rankings-locations",
+ "rankings-model",
+ "rankings-ranking",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "rankings-web"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "maud",
+ "rankings-badge",
+ "rankings-locations",
+ "rankings-pages",
+ "rankings-ranking",
+ "rankings-store",
+ "serde_json",
 ]
 
 [[package]]

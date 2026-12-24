@@ -1,0 +1,10 @@
+[package]
+name = "rankings-model"
+description = "Types for the collected data"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
