@@ -55,6 +55,28 @@ export const METRICS = [
   },
 ];
 
+const RECHECK =
+  process.env.RECHECK_URL ??
+  "https://github.com/SpaceCorps/commit-rankings/issues/new?template=recheck.yml";
+
+const PATTERNS = {
+  scheduled_job: "scheduled jobs",
+  bot: "bot commits",
+  data_dump: "data dumps",
+  generated_or_mirrored: "generated or mirrored",
+  streak_filling: "streak filling",
+  scripted_repeat: "scripted repeats",
+};
+
+// What was taken out of a developer's commits, and how sure the model was.
+const discounts = (u) =>
+  (u.patterns ?? [])
+    .filter((p) => p.applied && p.share >= 0.005)
+    .map(
+      (p) =>
+        `−${Math.round(p.share * 100)}% ${PATTERNS[p.kind] ?? "automated"} (${p.certainty}% sure)`,
+    );
+
 const manifest = JSON.parse(readFileSync(join(root, "build/manifest.json"), "utf8"))["src/main.js"];
 
 const read = (path, fallback) =>
@@ -207,7 +229,11 @@ function ranking(entry, data, metric) {
   const rows = users
     .map(
       (u) => `<tr id="u-${esc(u.login)}"><td class="num rank">${u.rank}</td>
-<td><a class="user" href="https://github.com/${esc(u.login)}"><img src="${esc(u.avatar_url)}${u.avatar_url.includes("?") ? "&amp;" : "?"}s=80" width="40" height="40" alt="" loading="lazy"><span><b>${esc(u.login)}</b>${u.name ? `<small>${esc(u.name)}</small>` : ""}${u.worldwide_rank ? `<span class="tag world">#${u.worldwide_rank} worldwide</span>` : ""}</span></a></td>
+<td><a class="user" href="https://github.com/${esc(u.login)}"><img src="${esc(u.avatar_url)}${u.avatar_url.includes("?") ? "&amp;" : "?"}s=80" width="40" height="40" alt="" loading="lazy"><span><b>${esc(u.login)}</b>${u.name ? `<small>${esc(u.name)}</small>` : ""}${u.worldwide_rank ? `<span class="tag world">#${u.worldwide_rank} worldwide</span>` : ""}</span></a>${discounts(
+        u,
+      )
+        .map((d) => `<span class="tag discount">${esc(d)}</span>`)
+        .join("")}</td>
 ${columns.map((c) => cell(u, c)).join("")}</tr>`,
     )
     .join("\n");
@@ -247,6 +273,7 @@ ${rows}
 ${tabs}
 ${table}
 ${orgs.length ? `<h2>Organizations</h2><table class="orgs"><thead><tr><th>Organization</th><th class="num">Members listed</th></tr></thead><tbody>${orgs.map((o) => `<tr><td><a href="https://github.com/${esc(o.login)}">${esc(o.login)}</a></td><td class="num">${o.members}</td></tr>`).join("")}</tbody></table>` : ""}
+<p>Are your figures wrong? <a href="${esc(RECHECK)}">Ask for a re-check</a>.</p>
 <h2>Add your rank to your profile</h2>
 <p>Put this in your README, with your GitHub login in lowercase in place of USERNAME:</p>
 <pre><code>[![My rank](${badge})](${SITE}${path})</code></pre>
@@ -279,6 +306,16 @@ const FAQ = [
     "removed",
     "Is anyone removed for committing too much?",
     "No. Every developer keeps their place in the All commits ranking with GitHub's full count. Automated commits only lower the Real commits figure.",
+  ],
+  [
+    "certainty",
+    "How sure does the model have to be?",
+    "Each pattern of automation it finds gets a certainty from 0 to 100. Commits are only taken out at 80 or above; below that they still count. Developer rows show what was taken out and how sure the model was.",
+  ],
+  [
+    "recheck",
+    "Can I have my figures checked again?",
+    `Yes. Open a re-check request at ${RECHECK} while signed in as the account in question. It is a public GitHub issue, and it only ever applies to whoever opens it. Listed developers get one every 30 days, judged on twice as many commits.`,
   ],
   [
     "unchecked",

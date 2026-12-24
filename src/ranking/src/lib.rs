@@ -170,6 +170,8 @@ mod tests {
             judged_at: Timestamp::UNIX_EPOCH,
             model: "m".into(),
             automated_share,
+            patterns: vec![],
+            requested_at: None,
             features,
             sampled_commits: 1,
             sampled_pull_requests: 0,

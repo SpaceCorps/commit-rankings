@@ -11,7 +11,7 @@ use axum::{Json, Router};
 use rankings_collector::Collector;
 use rankings_graphql::Client;
 use rankings_llm::Llm;
-use rankings_refresh::judging::Judge;
+use rankings_refresh::judging::{Judge, Waiting};
 use rankings_store::Store;
 use serde_json::{Value, json};
 
@@ -94,6 +94,14 @@ fn reply(request: &Value, searches: &AtomicUsize) -> Response {
                                 "deletions": 0, "changedFilesIfAvailable": 1 }] },
         } } } }));
     }
+    if query.contains("... on Issue") {
+        return data(json!({ "search": { "nodes": [
+            { "title": "Recheck: please", "createdAt": "2999-01-01T00:00:00Z",
+              "author": { "login": "Steady" } },
+            { "title": "Recheck: not listed", "createdAt": "2999-01-01T00:00:00Z",
+              "author": { "login": "stranger" } },
+        ] } }));
+    }
     if query.contains("search(type: USER") {
         if searches.fetch_add(1, Ordering::SeqCst) == 0 {
             let headers = [("retry-after", "1")];
@@ -139,9 +147,9 @@ fn model() -> Router {
                 assert_eq!(headers["authorization"], "Bearer key");
                 let asked = request["messages"][1]["content"].as_str().unwrap();
                 let answer = if asked.contains("data update") {
-                    r#"{"automated":[0],"features":[]}"#
+                    r#"{"patterns":[{"kind":"data_dump","certainty":96,"commits":[0]}],"features":[]}"#
                 } else {
-                    r#"```json {"automated":[],"features":[0]} ```"#
+                    r#"```json {"patterns":[],"features":[0]} ```"#
                 };
                 Json(json!({ "choices": [
                 { "finish_reason": "stop", "message": { "content": answer } }
@@ -177,13 +185,25 @@ async fn collects_judges_and_exports() {
         github: github(),
         llm: Llm::new(&listen(model()).await, "key".into(), "cheap".into()).unwrap(),
         max_age: jiff::SignedDuration::from_hours(24),
+        threshold: 80,
+        requests: None,
     };
-    let queue = judge.queue(jiff::Timestamp::now());
-    assert_eq!(queue, ["Huge", "busy", "steady"]);
-    for login in &queue {
-        judge.one(login).await.unwrap();
+    let now = jiff::Timestamp::now();
+    let logins = |queue: &[Waiting]| queue.iter().map(|w| w.login.clone()).collect::<Vec<_>>();
+    let queue = judge.queue(now, &[]);
+    assert_eq!(logins(&queue), ["Huge", "busy", "steady"]);
+    for waiting in &queue {
+        judge.one(waiting).await.unwrap();
     }
-    assert!(judge.queue(jiff::Timestamp::now()).is_empty());
+    assert!(judge.queue(jiff::Timestamp::now(), &[]).is_empty());
+
+    // A listed developer who asks is judged again, but only once a month.
+    let requests = rankings_rechecks::open(&github(), "o/r").await.unwrap();
+    let queue = judge.queue(jiff::Timestamp::now(), &requests);
+    assert_eq!(logins(&queue), ["steady"]);
+    assert!(queue[0].requested);
+    judge.one(&queue[0]).await.unwrap();
+    assert!(judge.queue(jiff::Timestamp::now(), &requests).is_empty());
 
     // A second store reads what the first one saved.
     let store = Store::open(dir.join("data")).unwrap();
@@ -202,6 +222,8 @@ async fn collects_judges_and_exports() {
     assert_eq!(real[0]["features_shipped"], 1);
     assert_eq!(sweden["rankings"]["commits"]["users"][0]["login"], "Huge");
     assert_eq!(sweden["judged"], 3);
+    assert_eq!(real[2]["patterns"][0]["kind"], "data_dump");
+    assert_eq!(real[2]["patterns"][0]["certainty"], 96);
     let badge = std::fs::read_to_string(out.join("badge/sweden/commits/huge.svg")).unwrap();
     assert!(badge.contains("#1 Sweden"));
     assert_eq!(real[0]["worldwide_rank"], 1);

@@ -23,4 +23,5 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+rankings-rechecks.workspace = true
 serde_json.workspace = true

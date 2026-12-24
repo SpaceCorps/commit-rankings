@@ -40,8 +40,14 @@ pub struct Verdict {
     pub login: String,
     pub judged_at: Timestamp,
     pub model: String,
-    /// Share of the developer's public commits judged automated, from 0 to 1.
+    /// Share of the developer's public commits taken out as automated, from 0
+    /// to 1: the sum of the applied patterns.
     pub automated_share: f64,
+    /// Every pattern of automation found, applied or not.
+    pub patterns: Vec<Pattern>,
+    /// When the developer last asked for a new judgement and got it.
+    #[serde(default)]
+    pub requested_at: Option<Timestamp>,
     /// Features shipped, estimated from merged pull requests and direct commits.
     pub features: u64,
     /// How many commits and pull requests the estimate was made from.
@@ -54,6 +60,30 @@ impl Verdict {
     pub fn real_commits(&self, commits: u64) -> u64 {
         (commits as f64 * (1.0 - self.automated_share.clamp(0.0, 1.0))).round() as u64
     }
+}
+
+/// The ways a commit can turn out to be automated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PatternKind {
+    ScheduledJob,
+    Bot,
+    DataDump,
+    GeneratedOrMirrored,
+    StreakFilling,
+    ScriptedRepeat,
+}
+
+/// Automated commits of one kind.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pattern {
+    pub kind: PatternKind,
+    /// How sure the model is, from 0 to 100.
+    pub certainty: u8,
+    /// Share of all the developer's commits, from 0 to 1.
+    pub share: f64,
+    /// Whether it was certain enough to be taken out.
+    pub applied: bool,
 }
 
 /// A sample of one developer's public work over the last year.

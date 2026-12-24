@@ -13,6 +13,7 @@ rankings-graphql.workspace = true
 rankings-judge.workspace = true
 rankings-llm.workspace = true
 rankings-ranking.workspace = true
+rankings-rechecks.workspace = true
 rankings-collector.workspace = true
 rankings-locations.workspace = true
 rankings-store.workspace = true
