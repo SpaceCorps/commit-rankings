@@ -3,6 +3,7 @@ FROM rust:1.97-slim-trixie AS rust
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
+COPY tests tests
 RUN cargo build --release --locked -p rankings
 
 # The SpaceCorps design system, built from its public repository at a pinned commit, so no registry

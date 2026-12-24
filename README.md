@@ -114,7 +114,7 @@ volume at `/data`, expose port 8080 and use `/healthz` as the health check. Run 
 
 ## Project layout
 
-Each crate in `src/` has one job.
+Each crate in `src/` has one job. `tests/` has crates that only hold tests.
 
 | Path | Job |
 |---|---|

@@ -69,6 +69,8 @@ pub enum PatternKind {
     ScheduledJob,
     Bot,
     DataDump,
+    // Models sometimes swap the two words.
+    #[serde(alias = "mirrored_or_generated")]
     GeneratedOrMirrored,
     StreakFilling,
     ScriptedRepeat,
