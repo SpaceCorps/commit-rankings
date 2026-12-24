@@ -22,7 +22,10 @@ const user = (rank, login, extra) => ({
   judged: false,
   ...extra,
 });
-const users = [user(1, "Ada", { judged: true, features_shipped: 7 }), user(2, "bot")];
+const users = [
+  user(1, "Ada", { judged: true, features_shipped: 7, worldwide_rank: 12 }),
+  user(2, "bot"),
+];
 const ranked = { users, organizations: [{ login: "acme", members: 2 }] };
 mkdirSync(join(dir, "export/api"), { recursive: true });
 writeFileSync(
@@ -54,8 +57,9 @@ assert.ok(
 );
 assert.ok(!page.includes("<script>alert"), "names are escaped");
 assert.ok(
-  text("sweden/index.md").includes("| 1 | [Ada](https://github.com/Ada) | 10 | 2,000 | 7 |"),
+  text("sweden/index.md").includes("| 1 | [Ada](https://github.com/Ada) | 10 | 2,000 | 7 | 12 |"),
 );
+assert.ok(page.includes("#12 worldwide"));
 assert.ok(!text("sweden/index.md").includes("alert"));
 assert.ok(text("sweden/all/index.html").includes("All contributions</th>"));
 assert.ok(text("worldwide/index.html").includes("noindex"));

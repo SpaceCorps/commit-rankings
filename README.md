@@ -24,7 +24,8 @@ It's a Rust alternative to [committers.top](https://committers.top), with two di
 
 ## What you get
 
-- Top GitHub developers for more than 150 countries and regions, and worldwide
+- Top GitHub developers for more than 150 countries and regions
+- A worldwide ranking of everyone collected, and worldwide ranks on each country page
 - Rankings by real commits, features shipped, all commits, public and all contributions
 - Most represented organizations per country
 - SVG rank badges for your GitHub profile README

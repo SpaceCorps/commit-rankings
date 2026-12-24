@@ -4,6 +4,7 @@
 //! - `api/<location>.json`: that place's rankings
 //! - `badge/<location>/<metric>/<login>.svg`: badges of listed developers
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -17,8 +18,28 @@ pub fn export(store: &Store, out: &Path) -> Result<()> {
     let api = out.join("api");
     fs::create_dir_all(&api)?;
     let mut index = Vec::new();
+    let mut worldwide = store.board(locations::WORLDWIDE);
+    // Who is listed worldwide, to say so on their country's page.
+    let worldwide_ranks: HashMap<(Metric, String), usize> = worldwide
+        .iter()
+        .flat_map(|board| {
+            Metric::ALL.into_iter().flat_map(move |metric| {
+                board
+                    .ranked(metric)
+                    .take(LISTED)
+                    .enumerate()
+                    .filter(move |(_, row)| metric.count(row.user, row.verdict).is_some())
+                    .map(move |(i, row)| ((metric, row.user.login.to_lowercase()), i + 1))
+            })
+        })
+        .collect();
     for location in locations::all() {
-        let board = store.board(&location.slug);
+        let everywhere = location.slug == locations::WORLDWIDE;
+        let board = if everywhere {
+            worldwide.take()
+        } else {
+            store.board(&location.slug)
+        };
         let mut entry = json!({ "location": location.slug, "title": location.title });
         if let Some(board) = board {
             let data = &board.snapshot;
@@ -36,7 +57,12 @@ pub fn export(store: &Store, out: &Path) -> Result<()> {
                     let svg = rankings_badge::render(&label, &location.title, Some(i + 1));
                     let file = format!("{}.svg", row.user.login.to_lowercase());
                     fs::write(dir.join(file), svg.into_string())?;
-                    users.push(user(i + 1, &row));
+                    let mut entry = user(i + 1, &row);
+                    if !everywhere {
+                        let key = (metric, row.user.login.to_lowercase());
+                        entry["worldwide_rank"] = json!(worldwide_ranks.get(&key));
+                    }
+                    users.push(entry);
                 }
                 rankings.insert(
                     metric.key().into(),
