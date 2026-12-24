@@ -296,7 +296,7 @@ const FAQ = [
   [
     "unchecked",
     'What does "not checked" mean?',
-    "The developer's commits haven't been judged yet, so all of them count for now. The busiest developers are judged first, and everyone is judged again about once a month.",
+    "The developer's commits haven't been judged yet, so all of them count for now. The busiest developers are judged first, and everyone is judged again about every two months.",
   ],
   [
     "worldwide",
