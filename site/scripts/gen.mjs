@@ -56,6 +56,28 @@ export const METRICS = [
   },
 ];
 
+const RECHECK =
+  process.env.RECHECK_URL ??
+  "https://github.com/SpaceCorps/commit-rankings/issues/new?template=recheck.yml";
+
+const PATTERNS = {
+  scheduled_job: "scheduled jobs",
+  bot: "bot commits",
+  data_dump: "data dumps",
+  generated_or_mirrored: "generated or mirrored",
+  streak_filling: "streak filling",
+  scripted_repeat: "scripted repeats",
+};
+
+// What was taken out of a developer's commits, and how sure the model was.
+const discounts = (u) =>
+  (u.patterns ?? [])
+    .filter((p) => p.applied && p.share >= 0.005)
+    .map(
+      (p) =>
+        `−${Math.round(p.share * 100)}% ${PATTERNS[p.kind] ?? "automated"} (${p.certainty}% sure)`,
+    );
+
 const manifest = JSON.parse(readFileSync(join(root, "build/client/manifest.json"), "utf8"))[
   "src/main.js"
 ];
@@ -225,7 +247,8 @@ function ranking(entry, data, metric) {
           text: facts,
           updated: data && { iso: data.generated, day: day(data.generated) },
         },
-        users,
+        users: users.map((u) => ({ ...u, discounts: discounts(u) })),
+        recheck: RECHECK,
         orgs,
         columns,
         collected: Boolean(data),
@@ -259,6 +282,16 @@ const FAQ = [
     "removed",
     "Is anyone removed for committing too much?",
     "No. Every developer keeps their place in the All commits ranking with GitHub's full count. Automated commits only lower the Real commits figure.",
+  ],
+  [
+    "certainty",
+    "How sure does the model have to be?",
+    "Each pattern of automation it finds gets a certainty from 0 to 100. Commits are only taken out at 80 or above; below that they still count. Developer rows show what was taken out and how sure the model was.",
+  ],
+  [
+    "recheck",
+    "Can I have my figures checked again?",
+    `Yes. Open a re-check request at ${RECHECK} while signed in as the account in question. It is a public GitHub issue, and it only ever applies to whoever opens it. Listed developers get one every 30 days, judged on twice as many commits.`,
   ],
   [
     "unchecked",

@@ -23,7 +23,15 @@ const user = (rank, login, extra) => ({
   ...extra,
 });
 const users = [
-  user(1, "Ada", { judged: true, features_shipped: 7, worldwide_rank: 12 }),
+  user(1, "Ada", {
+    judged: true,
+    features_shipped: 7,
+    worldwide_rank: 12,
+    patterns: [
+      { kind: "data_dump", certainty: 93, share: 0.4, applied: true },
+      { kind: "bot", certainty: 40, share: 0.2, applied: false },
+    ],
+  }),
   user(2, "bot"),
 ];
 const ranked = { users, organizations: [{ login: "acme", members: 2 }] };
@@ -60,6 +68,8 @@ assert.ok(
   text("sweden/index.md").includes("| 1 | [Ada](https://github.com/Ada) | 10 | 2,000 | 7 | 12 |"),
 );
 assert.ok(page.includes("#12 worldwide"));
+assert.ok(page.includes("−40% data dumps (93% sure)") && !page.includes("bot commits"));
+assert.ok(page.includes("template=recheck.yml"));
 assert.ok(page.includes('data-slot="card"'), "pages are made of the design system's components");
 assert.ok(!text("sweden/index.md").includes("alert"));
 assert.ok(text("sweden/all/index.html").includes("All contributions</th>"));

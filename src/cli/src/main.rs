@@ -11,7 +11,7 @@ use rankings_llm::Llm;
 use rankings_locations as locations;
 use rankings_ranking::{LISTED, Metric};
 use rankings_refresh::Refresher;
-use rankings_refresh::judging::Judge;
+use rankings_refresh::judging::{Judge, Waiting};
 use rankings_store::Store;
 use tracing::{error, info, warn};
 
@@ -92,6 +92,18 @@ struct Model {
     /// Judge a developer again after this many days
     #[arg(long, env = "JUDGE_MAX_AGE_DAYS", default_value_t = 30)]
     judge_max_age_days: u32,
+    /// How certain, from 0 to 100, the model must be to take commits out
+    #[arg(long, env = "JUDGE_THRESHOLD", default_value_t = 80,
+          value_parser = clap::value_parser!(u8).range(0..=100))]
+    judge_threshold: u8,
+    /// Repository whose "Recheck" issues ask for a new judgement. Empty to
+    /// turn requests off
+    #[arg(
+        long,
+        env = "RECHECK_REPO",
+        default_value = "SpaceCorps/commit-rankings"
+    )]
+    recheck_repo: String,
 }
 
 impl Model {
@@ -107,6 +119,8 @@ impl Model {
             github: Client::new(token)?,
             llm: Llm::new(&url, key, self.judge_model)?,
             max_age: days(self.judge_max_age_days),
+            threshold: self.judge_threshold,
+            requests: Some(self.recheck_repo).filter(|r| !r.is_empty()),
         }))
     }
 }
@@ -144,7 +158,11 @@ async fn main() -> Result<()> {
             let judge = model
                 .judge(store.clone(), github.token)?
                 .context("set LITELLM_BASE_URL and LITELLM_API_KEY")?;
-            judge.one(&login).await?;
+            let waiting = Waiting {
+                login: login.clone(),
+                requested: false,
+            };
+            judge.one(&waiting).await?;
             println!("{:#?}", store.verdict(&login).context("a verdict")?);
             Ok(())
         }

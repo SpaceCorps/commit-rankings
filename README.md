@@ -50,9 +50,15 @@ The data is static JSON, with no key needed.
 
 For the 8 repositories a developer committed to most, up to 20 commit messages are read from
 each quarter of the year, plus up to 100 merged pull request titles. Messages that differ only
-in numbers are grouped. The model returns the numbers of the automated items and of the items
-that ship a feature, so nothing it writes reaches the site.
+in numbers are grouped. The model returns item numbers, a pattern from a fixed list and a
+certainty, so no text it writes reaches the site.
 
+- The model groups automated commits into patterns (scheduled jobs, bots, data dumps,
+  generated or mirrored content, streak filling, scripted repeats) and gives each a certainty
+  from 0 to 100. Only patterns at `JUDGE_THRESHOLD` (80) or above are taken out.
+- Think a figure is wrong?
+  [Ask for a re-check](https://github.com/SpaceCorps/commit-rankings/issues/new?template=recheck.yml).
+  It applies to the account that opens the issue, at most once every 30 days.
 - `real commits = all commits × (1 − automated share)`, with each repository's sample
   weighted by the commits made there. Code written with an AI assistant counts as real.
 - Features are feature pull requests (scaled up from the sample), plus feature commits in
@@ -96,6 +102,8 @@ volume at `/data`, expose port 8080 and use `/healthz` as the health check. Run 
 | `LITELLM_BASE_URL`, `LITELLM_API_KEY` | none | Without them nobody is judged |
 | `JUDGE_MODEL` | `claude-haiku-5-5` | A model name of the proxy |
 | `JUDGE_MAX_AGE_DAYS` | `30` | Judge a developer again after this long |
+| `JUDGE_THRESHOLD` | `80` | How certain the model must be to take commits out |
+| `RECHECK_REPO` | this repository | Where re-check requests are opened; empty turns them off |
 | `CONSIDER` | `1000` | Most-followed users ranked per location |
 | `MAX_AGE_DAYS` | `3` | Collect a location again once older than this |
 | `EXPORT_MINUTES` | `60` | How often the data is exported and pages regenerated |
@@ -117,6 +125,7 @@ Each crate in `src/` has one job.
 | `src/evidence` | Samples a developer's public commits and pull requests |
 | `src/llm` | Chat completions through the proxy |
 | `src/judge` | Labels the sample and works out the verdict |
+| `src/rechecks` | Reads requests to be judged again |
 | `src/ranking` | Orders developers by each metric |
 | `src/store` | Saves snapshots and verdicts |
 | `src/refresh` | Decides what to collect and judge next |

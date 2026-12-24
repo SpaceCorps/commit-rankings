@@ -1091,6 +1091,7 @@ dependencies = [
  "rankings-llm",
  "rankings-locations",
  "rankings-ranking",
+ "rankings-rechecks",
  "rankings-refresh",
  "rankings-store",
  "serde_json",
@@ -1204,6 +1205,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rankings-rechecks"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff",
+ "rankings-graphql",
+ "serde_json",
+]
+
+[[package]]
 name = "rankings-refresh"
 version = "0.1.0"
 dependencies = [
@@ -1217,6 +1228,7 @@ dependencies = [
  "rankings-locations",
  "rankings-model",
  "rankings-ranking",
+ "rankings-rechecks",
  "rankings-store",
  "tokio",
  "tracing",

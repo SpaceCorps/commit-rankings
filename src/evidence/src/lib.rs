@@ -13,11 +13,18 @@ use tracing::warn;
 const REPOSITORIES: usize = 8;
 /// The year is sampled in this many equal parts.
 const PERIODS: i64 = 4;
+/// Commits read from each part of the year, and twice that on request.
 const COMMITS_PER_PERIOD: usize = 20;
 const PULL_REQUESTS: usize = 100;
 const ATTEMPTS: u32 = 3;
 
-pub async fn sample(client: &Client, login: &str, now: Timestamp) -> Result<Evidence> {
+pub async fn sample(
+    client: &Client,
+    login: &str,
+    now: Timestamp,
+    thorough: bool,
+) -> Result<Evidence> {
+    let per_period = COMMITS_PER_PERIOD * if thorough { 2 } else { 1 };
     let year_ago = now.checked_sub(SignedDuration::from_hours(24 * 365))?;
     let data: Value = client
         .query(
@@ -68,7 +75,7 @@ pub async fn sample(client: &Client, login: &str, now: Timestamp) -> Result<Evid
 
     let mut sampled = Vec::with_capacity(repositories.len());
     for (name, commits) in repositories {
-        let sample = match history(client, &name, id, year_ago, now).await {
+        let sample = match history(client, &name, id, year_ago, now, per_period).await {
             Ok(sample) => sample,
             // One huge repository shouldn't cost the developer their verdict.
             Err(error) => {
@@ -110,6 +117,7 @@ async fn history(
     author: &str,
     from: Timestamp,
     to: Timestamp,
+    per_period: usize,
 ) -> Result<Vec<Commit>> {
     let (owner, name) = repository.split_once('/').context("a repository name")?;
     let step = to.duration_since(from) / PERIODS as i32;
@@ -118,7 +126,7 @@ async fn history(
             let since = from + step * i as i32;
             let until = since + step;
             format!(
-                "p{i}: history(first: {COMMITS_PER_PERIOD}, author: {{id: $author}}, \
+                "p{i}: history(first: {per_period}, author: {{id: $author}}, \
                  since: \"{since}\", until: \"{until}\") \
                  {{ nodes {{ messageHeadline additions deletions changedFilesIfAvailable }} }}\n"
             )

@@ -126,6 +126,11 @@ function Developer({ user }) {
             #{user.worldwide_rank} worldwide
           </Badge>
         ) : null}
+        {user.discounts.map((d) => (
+          <span key={d} className="block text-xs text-muted-foreground">
+            {d}
+          </span>
+        ))}
       </span>
     </a>
   );
@@ -222,6 +227,7 @@ function Ranking({
   columns,
   collected,
   badge,
+  recheck,
 }) {
   return (
     <>
@@ -261,6 +267,13 @@ function Ranking({
       {users.length ? <Users users={users} columns={columns} sorted={metric.field} /> : null}
       {collected && !users.length ? <Text>No developer here has been checked yet.</Text> : null}
       {orgs.length ? <Organizations orgs={orgs} /> : null}
+      <Text>
+        Are your figures wrong?{" "}
+        <a className={link} href={recheck}>
+          Ask for a re-check
+        </a>
+        .
+      </Text>
       <Heading>Add your rank to your profile</Heading>
       <Text>
         Put this in your README, with your GitHub login in lowercase in place of USERNAME:

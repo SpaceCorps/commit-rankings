@@ -113,8 +113,18 @@ fn user(rank: usize, row: &Row) -> Value {
         "public_contributions": count(Metric::Public),
         "all_contributions": u.all_contributions,
         "judged": row.verdict.is_some(),
-        "automated_share": row.verdict.map(|v| (v.automated_share * 1000.0).round() / 1000.0),
+        "automated_share": row.verdict.map(|v| thousandths(v.automated_share)),
+        "patterns": row.verdict.map(|v| v.patterns.iter().map(|p| json!({
+            "kind": p.kind,
+            "certainty": p.certainty,
+            "share": thousandths(p.share),
+            "applied": p.applied,
+        })).collect::<Vec<_>>()),
     })
+}
+
+fn thousandths(share: f64) -> f64 {
+    (share * 1000.0).round() / 1000.0
 }
 
 fn write(path: &Path, value: &Value) -> Result<()> {

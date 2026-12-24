@@ -1,0 +1,13 @@
+name: Re-check my ranking
+description: Ask for your commits to be judged again
+title: "Recheck: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The re-check applies to **your own account**, the one opening this issue. It is done
+        automatically, at most once every 30 days, for developers listed on the site. This issue is public.
+  - type: textarea
+    attributes:
+      label: What looks wrong?
+      description: Optional. The automated re-check doesn't read this; a maintainer may.

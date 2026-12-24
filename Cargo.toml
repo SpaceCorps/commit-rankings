@@ -23,6 +23,7 @@ rankings-graphql = { path = "src/graphql" }
 rankings-locations = { path = "src/locations" }
 rankings-model = { path = "src/model" }
 rankings-ranking = { path = "src/ranking" }
+rankings-rechecks = { path = "src/rechecks" }
 rankings-refresh = { path = "src/refresh" }
 rankings-store = { path = "src/store" }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
