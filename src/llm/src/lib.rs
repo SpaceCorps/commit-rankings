@@ -6,7 +6,10 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-const MAX_TOKENS: u32 = 4000;
+/// Models that think count it here too, so this must leave room for the answer.
+const MAX_TOKENS: u32 = 12_000;
+/// Labelling needs little thought, and more of it runs into the proxy's time limit.
+const EFFORT: &str = "low";
 
 pub struct Llm {
     http: reqwest::Client,
@@ -38,6 +41,7 @@ impl Llm {
             .json(&json!({
                 "model": self.model,
                 "max_tokens": MAX_TOKENS,
+                "reasoning_effort": EFFORT,
                 "messages": [
                     { "role": "system", "content": system },
                     { "role": "user", "content": user },

@@ -25,5 +25,15 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then
 else
 	echo "GITHUB_TOKEN is not set, so nothing is collected" >&2
 fi
-(while sleep "$((60 * ${EXPORT_MINUTES:-60}))"; do generate || true; done) &
+# Every export writes locations.json last, so regenerate the pages when it changes. A timer of its own
+# would run at the same moment as the export and publish the data from the time before.
+index="$EXPORT_DIR/api/locations.json"
+published="$(stat -c %Y "$index")"
+(
+	while sleep 15; do
+		exported="$(stat -c %Y "$index")" || continue
+		[ "$exported" != "$published" ] || continue
+		if generate; then published="$exported"; fi
+	done
+) &
 exec caddy run --config /app/site/deploy/Caddyfile --adapter caddyfile

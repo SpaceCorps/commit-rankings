@@ -137,6 +137,7 @@ fn model() -> Router {
         post(
             |headers: HeaderMap, Json(request): Json<Value>| async move {
                 assert_eq!(headers["authorization"], "Bearer key");
+                assert_eq!(request["reasoning_effort"], "low");
                 let asked = request["messages"][1]["content"].as_str().unwrap();
                 let answer = if asked.contains("data update") {
                     r#"{"automated":[0],"features":[]}"#
